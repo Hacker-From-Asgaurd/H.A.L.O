@@ -1,6 +1,6 @@
 # HALO: Horizon-Aware Load Optimizer
 ## Time-Aware Satellite Image Prioritization and Expiry
-**Technical Seminar Presentation** | October 2026 | @Darshan
+**Technical Seminar Presentation** | October 2026 | Darshan Parikh
 
 ---
 

@@ -1,7 +1,7 @@
 # HALO: Horizon-Aware Load Optimizer for Time-Aware Satellite Image Prioritization and Expiry
 
-**Author**: @Darshan (Technical Seminar Draft)  
-**Affiliation**: Earth Observation & Autonomous Systems Research  
+**Author**: Darshan Parikh (Technical Seminar Paper Draft)  
+**Affiliation**: Autonomous Earth Observation Systems  
 **Date**: October 2026  
 **Artifact Status**: Reproducible Research Prototype  
 

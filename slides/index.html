@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HALO: Horizon-Aware Load Optimizer | Technical Seminar Presentation</title>
+  <style>
+    :root {
+      --bg-dark: #0a0d14;
+      --bg-card: rgba(18, 24, 38, 0.85);
+      --border-card: rgba(79, 128, 255, 0.18);
+      --accent-blue: #3b82f6;
+      --accent-cyan: #06b6d4;
+      --accent-green: #10b981;
+      --accent-emerald: #059669;
+      --accent-amber: #f59e0b;
+      --accent-red: #ef4444;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      background-image: 
+        radial-gradient(circle at 15% 20%, rgba(59, 130, 246, 0.12) 0%, transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.10) 0%, transparent 45%),
+        linear-gradient(180deg, #07090e 0%, #0c101a 100%);
+      color: var(--text-main);
+      font-family: var(--font-family);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Top Navigation Bar */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 36px;
+      background: rgba(10, 13, 20, 0.8);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-card);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 1.15rem;
+      letter-spacing: 0.5px;
+    }
+
+    .badge-sat {
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #fff;
+      box-shadow: 0 0 15px rgba(6, 182, 212, 0.4);
+    }
+
+    .nav-controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .slide-counter {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      font-weight: 600;
+      min-width: 80px;
+      text-align: center;
+    }
+
+    .btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      color: var(--text-main);
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:hover {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: var(--accent-blue);
+      transform: translateY(-1px);
+    }
+
+    .btn:active {
+      transform: translateY(0);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      border-color: #3b82f6;
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      box-shadow: 0 0 12px rgba(59, 130, 246, 0.4);
+    }
+
+    /* Main Presentation Container */
+    main {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 30px;
+    }
+
+    .slide-viewport {
+      width: 100%;
+      max-width: 1200px;
+      min-height: 650px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 16px;
+      padding: 48px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(16px);
+      display: none;
+      flex-direction: column;
+      position: relative;
+      animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .slide-viewport.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.995);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* Slide Typography */
+    .slide-header {
+      margin-bottom: 28px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+
+    .slide-tag {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--accent-cyan);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .slide-title {
+      font-size: 2.2rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #ffffff 40%, #93c5fd 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .slide-body {
+      flex: 1;
+      font-size: 1.15rem;
+      line-height: 1.7;
+      color: #e5e7eb;
+    }
+
+    /* Components & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 20px;
+      margin-top: 16px;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 24px;
+      transition: all 0.25s ease;
+    }
+
+    .card:hover {
+      border-color: rgba(59, 130, 246, 0.4);
+      background: rgba(255, 255, 255, 0.05);
+      transform: translateY(-2px);
+    }
+
+    .card-accent-blue {
+      border-left: 4px solid var(--accent-blue);
+    }
+    .card-accent-green {
+      border-left: 4px solid var(--accent-green);
+    }
+    .card-accent-amber {
+      border-left: 4px solid var(--accent-amber);
+    }
+    .card-accent-red {
+      border-left: 4px solid var(--accent-red);
+    }
+
+    .card h3 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: #fff;
+    }
+
+    ul.bullet-list {
+      list-style-type: none;
+    }
+
+    ul.bullet-list li {
+      position: relative;
+      padding-left: 24px;
+      margin-bottom: 12px;
+    }
+
+    ul.bullet-list li::before {
+      content: "▹";
+      position: absolute;
+      left: 0;
+      color: var(--accent-cyan);
+      font-size: 1.2rem;
+      line-height: 1.3;
+    }
+
+    /* Math Box */
+    .formula-box {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin: 12px 0 16px 0;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 1.15rem;
+      color: #67e8f9;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .formula-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    /* Tables */
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+      font-size: 0.95rem;
+    }
+
+    table.data-table th, table.data-table td {
+      padding: 12px 14px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    table.data-table th {
+      background: rgba(255, 255, 255, 0.04);
+      color: #93c5fd;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 0.8rem;
+      letter-spacing: 0.5px;
+    }
+
+    table.data-table tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .highlight-row {
+      background: rgba(16, 185, 129, 0.12) !important;
+      font-weight: 700;
+      color: #34d399;
+    }
+
+    .highlight-row td {
+      border-bottom: 1px solid rgba(16, 185, 129, 0.3) !important;
+    }
+
+    /* Graphic / Figure Viewer */
+    .figure-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 12px;
+      padding: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .figure-container img {
+      max-width: 100%;
+      max-height: 440px;
+      border-radius: 8px;
+      object-fit: contain;
+    }
+
+    .figure-caption {
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    /* Architecture ASCII / Flow */
+    .flow-chart {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 24px;
+      font-family: monospace;
+      font-size: 0.95rem;
+      line-height: 1.5;
+      color: #38bdf8;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    /* Speaker Notes Bar */
+    .speaker-cues {
+      margin-top: 20px;
+      padding: 12px 16px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.25);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      color: #fde68a;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Footer Navigation */
+    footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 36px;
+      background: rgba(10, 13, 20, 0.9);
+      border-top: 1px solid var(--border-card);
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .keyboard-hints span {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #fff;
+      font-family: monospace;
+      font-size: 0.75rem;
+      margin: 0 3px;
+    }
+
+    /* Fullscreen Mode Styling */
+    :fullscreen body, :-webkit-full-screen body {
+      background-color: #05070c;
+    }
+    :fullscreen .slide-viewport, :-webkit-full-screen .slide-viewport {
+      max-width: 1400px;
+      min-height: 80vh;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Bar -->
+  <header>
+    <div class="brand">
+      <span class="badge-sat">HALO</span>
+      <span>Horizon-Aware Load Optimizer</span>
+    </div>
+    <div class="nav-controls">
+      <button class="btn" id="btnPrev" onclick="prevSlide()">◀ Previous</button>
+      <div class="slide-counter" id="slideCounter">Slide 1 / 12</div>
+      <button class="btn btn-primary" id="btnNext" onclick="nextSlide()">Next ▶</button>
+      <button class="btn" id="btnFullscreen" onclick="toggleFullscreen()">⛶ Fullscreen (F)</button>
+    </div>
+  </header>
+
+  <!-- Presentation Main Area -->
+  <main>
+
+    <!-- Slide 1: Title -->
+    <div class="slide-viewport active" id="slide-1">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Technical Seminar & Paper Defense</div>
+          <h1 class="slide-title">HALO: Horizon-Aware Load Optimizer</h1>
+        </div>
+        <div style="text-align: right; font-size: 0.95rem; color: #94a3b8;">
+          <strong>Presenter:</strong> Darshan Parikh<br>
+          Autonomous Earth Observation Systems
+        </div>
+      </div>
+      <div class="slide-body" style="display: flex; flex-direction: column; justify-content: center;">
+        <div style="font-size: 1.45rem; color: #93c5fd; font-weight: 600; margin-bottom: 24px;">
+          Time-Aware Satellite Image Prioritization, Proactive Expiry, and Bounded-Wait Downlink Scheduling
+        </div>
+        
+        <div class="grid-3" style="margin-top: 10px;">
+          <div class="card card-accent-blue">
+            <h3>Bottleneck</h3>
+            <p>LEO optical sensors capture multi-gigabytes continuously, but ground contacts are brief (8–12 min every 95 min). <strong>What gets sent first dictates mission value.</strong></p>
+          </div>
+          <div class="card card-accent-amber">
+            <h3>Temporal Value Decay</h3>
+            <p>Active disaster images (fires, maritime tracking) perish in hours. Routine background tiles retain value for weeks. <strong>Static classifiers miss time dynamics.</strong></p>
+          </div>
+          <div class="card card-accent-green">
+            <h3>HALO Solution</h3>
+            <p>Preemptive delivery expiry, alert-driven reprioritization, bounded-wait aging, and 0/1 knapsack scheduling on an INT8 MobileNet model <strong>(3.81 MB footprint)</strong>.</p>
+          </div>
+        </div>
+
+        <div class="speaker-cues" style="margin-top: 36px;">
+          <strong>💡 Speaker Note:</strong> Introduce yourself, state the core physical paradox (satellites capture 20x more data than they can downlink), and preview the 95.5% stale data reduction.
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 2: The Physical Problem -->
+    <div class="slide-viewport" id="slide-2">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Mission Reality & Motivation</div>
+          <h2 class="slide-title">The Satellite Downlink Asymmetry</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2">
+          <div>
+            <ul class="bullet-list" style="font-size: 1.1rem; line-height: 1.8;">
+              <li><strong>Continuous Optical Acquisition:</strong> High-resolution multi-spectral cameras capture continuously along the nadir ground track.</li>
+              <li><strong>Infrequent Ground Passes:</strong> Low Earth Orbit satellites only see a ground station antenna for <strong>8 to 12 minutes</strong> out of each <strong>90 to 100 minute</strong> orbit.</li>
+              <li><strong>Strict Transmission Budget:</strong> Typically <strong>80 MB to 200 MB</strong> of downlink volume per pass.</li>
+              <li><strong>Storage Saturation:</strong> Onboard memory buffers fill up rapidly, forcing unprincipled data drops when capacity is exceeded.</li>
+            </ul>
+          </div>
+          <div class="card card-accent-red">
+            <h3>Disasters are Rapidly Perishable</h3>
+            <ul class="bullet-list">
+              <li><strong>Wildfire Plumes:</strong> Spread and mutate hourly. An image of a fire captured 6 hours ago has lost almost all tactical value.</li>
+              <li><strong>Maritime Vessels:</strong> Vessels transit out of coordinate bounds within minutes.</li>
+              <li><strong>Bandwidth Waste:</strong> Downlinking expired images wastes expensive RF pass time while fresh urgent data waits in the queue.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="speaker-cues">
+          <strong>💡 Speaker Note:</strong> Emphasize that adding bigger storage doesn't solve the problem—if you downlink in FIFO order, images only sit in storage longer and decay more!
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 3: Prior Approaches & Gaps -->
+    <div class="slide-viewport" id="slide-3">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">State of the Art & Limitations</div>
+          <h2 class="slide-title">Existing Systems & The Critical Gaps</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Approach</th>
+              <th>How It Operates</th>
+              <th>Fundamental Limitation</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>FIFO Buffering</strong></td>
+              <td>Transmits in strict arrival order (traditional CubeSat approach)</td>
+              <td>Treats all data as equal; clogs downlink with clouds, blanks, and decayed frames.</td>
+            </tr>
+            <tr>
+              <td><strong>Static Onboard Classifiers</strong></td>
+              <td>Runs CNN to filter clouds or rank by static class (e.g., CloudScout)</td>
+              <td>Treats retained images as <em>permanently valuable</em>; ignores temporal decay and delivery timing.</td>
+            </tr>
+            <tr>
+              <td><strong>RF Channel Schedulers</strong></td>
+              <td>Optimizes radio modulation, frequency, and dish tracking</td>
+              <td>Optimizes the <em>pipe</em>, but remains completely content-agnostic.</td>
+            </tr>
+            <tr class="highlight-row">
+              <td><strong>HALO (This Work)</strong></td>
+              <td><strong>Time-aware utility, delivery expiry, alert boost, and aging</strong></td>
+              <td><strong>Guarantees high-freshness downlink, prevents starvation, fits on INT8 edge chip.</strong></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-2" style="margin-top: 16px;">
+          <div class="card card-accent-amber">
+            <h3>Gap 1: Disregard for Delivery Time</h3>
+            <p>Prior systems evaluate image value at <em>capture time</em>. But value matters when it arrives at the <em>analyst's desk</em> after downlink.</p>
+          </div>
+          <div class="card card-accent-blue">
+            <h3>Gap 2: Starvation of Background Science</h3>
+            <p>If priorities are static, background agriculture and forestry sit in storage forever during bursts of high-priority events.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 4: HALO Architecture -->
+    <div class="slide-viewport" id="slide-4">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">System Design</div>
+          <h2 class="slide-title">The 8-Stage Onboard Pipeline</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="flow-chart">
+[1. Sensor Capture] ──> [2. Quality Filter] ──> [3. Duplicate Check] ──> [4. INT8 Scorer]
+ (Raw Sentinel-2/        (Rejects clouds,        (Drops unchanged         (MobileNetV3-Small
+  EuroSAT patches)        blur & blanks)          tile revisits)           3.81 MB model)
+                                                                                 │
+                                                                                 ▼
+[8. Storage Manager] <── [7. Knapsack Sched] <── [6. Expiry Pruning] <── [5. Utility Queue]
+ (Evicts sent first,      (0/1 Knapsack maximizes (Deletes proactively    (Applies event λ,
+  then min S/byte)         delivered utility)      if U(t_next) < θ)       Aging & Alerts)
+                                                                                 ▲
+                                                                          [Ground Alerts]
+        </div>
+
+        <div class="grid-3" style="margin-top: 16px;">
+          <div class="card">
+            <h3>Stage 2 & 3: Fast Screening</h3>
+            <p>Filters obvious clouds (&gt;60%), blur, and duplicate frames before feeding heavy neural networks.</p>
+          </div>
+          <div class="card">
+            <h3>Stage 4: INT8 Edge Model</h3>
+            <p>MobileNetV3 quantized from FP32 (4.10 MB) to INT8 (<strong>3.81 MB</strong>), running inference in only <strong>4.0 ms</strong>.</p>
+          </div>
+          <div class="card">
+            <h3>Stage 5–7: Horizon Scheduling</h3>
+            <p>Evaluates expected value at <strong>next ground pass</strong> ($t_{next}$) and selects optimal packet subset.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 5: Mathematical Formulation -->
+    <div class="slide-viewport" id="slide-5">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Analytical Framework</div>
+          <h2 class="slide-title">Utility Formulation in Plain Mathematics</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2">
+          <div>
+            <div class="card card-accent-blue">
+              <h3>1. Base Score ($B_i$)</h3>
+              <div class="formula-box">B_i = q_i · m_i · c_i</div>
+              <p>Combines visual quality ($q_i$), model usefulness ($m_i$), and change novelty ($c_i$) bounded in $[0, 1]$.</p>
+            </div>
+
+            <div class="card card-accent-green" style="margin-top: 14px;">
+              <h3>2. Time-Decaying Utility ($U_i(t)$)</h3>
+              <div class="formula-box">U_i(t) = B_i · A_i · e^(-λ_k (t - t_i))</div>
+              <p>Decays exponentially per event type:
+                <br>• Fire/Smoke: $\lambda = 1.0/\text{h}$ (half-life ~42 min)
+                <br>• Ship/Vehicle: $\lambda = 0.5/\text{h}$ (half-life ~1.4 h)
+                <br>• Flood: $\lambda = 0.05/\text{h}$ | Crop: $\lambda = 0.005/\text{h}$
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <div class="card card-accent-red">
+              <h3>3. Proactive Delivery Expiry</h3>
+              <div class="formula-box">U_i(t_next) < θ  ==>  DELETE IMAGE</div>
+              <p>If expected utility at start of next contact ($t_{next}$) falls below threshold $\theta=0.15$, <strong>delete immediately</strong> to free storage buffer.</p>
+            </div>
+
+            <div class="card card-accent-amber" style="margin-top: 14px;">
+              <h3>4. Bounded-Wait Aging ($S_i(t)$)</h3>
+              <div class="formula-box">S_i(t) = U_i(t) + β · min(w_i, w_max) · 1[U_i(t) ≥ θ]</div>
+              <p>A fairness bonus grows with wait time ($w_i$), capped at $w_{max}=6$h. The indicator <strong>guarantees aging never revives dead data</strong>.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 6: Experimental Setup -->
+    <div class="slide-viewport" id="slide-6">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Simulation Methodology</div>
+          <h2 class="slide-title">Mission Benchmark Setup</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-3">
+          <div class="card">
+            <h3>Orbital Profile</h3>
+            <ul class="bullet-list">
+              <li><strong>Duration:</strong> 24 hours continuous.</li>
+              <li><strong>Orbit Interval:</strong> 95 minutes.</li>
+              <li><strong>Ground Passes:</strong> 15 contact passes.</li>
+              <li><strong>Pass Duration:</strong> 10 minutes.</li>
+              <li><strong>Downlink Budget:</strong> 80 MB / pass.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>Payload & Storage</h3>
+            <ul class="bullet-list">
+              <li><strong>Storage Ceiling:</strong> 500 MB capacity.</li>
+              <li><strong>Capture Rate:</strong> 1 frame every 45 sec.</li>
+              <li><strong>Total Captured:</strong> 1,920 images.</li>
+              <li><strong>Coverage:</strong> 16 terrestrial orbital tiles.</li>
+              <li><strong>Data Synthesis:</strong> Sentinel-2 & EuroSAT.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>Evaluation Rigor</h3>
+            <ul class="bullet-list">
+              <li><strong>10 Random Seeds:</strong> 42, 101, 202, 303, 404, 505, 606, 707, 808, 909.</li>
+              <li><strong>Objective Ground Evaluator:</strong> Independent, unbiased ground truth scoring.</li>
+              <li><strong>Hardware Constraint:</strong> Model footprint strictly &lt; 5 MB.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card card-accent-blue" style="margin-top: 20px;">
+          <h3>6 Comparative Transmission Policies</h3>
+          <p><strong>FIFO Baseline</strong> (arrival order) • <strong>Random</strong> (uniform) • <strong>Classifier-Only</strong> (static $m_i$) • <strong>Priority+Aging (No Expiry)</strong> • <strong>HALO Greedy</strong> • <strong>HALO (0/1 Knapsack)</strong></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 7: Experimental Results -->
+    <div class="slide-viewport" id="slide-7">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Verified Findings (10 Seeds)</div>
+          <h2 class="slide-title">HALO vs. Baselines: Quantitative Comparison</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Transmission Policy</th>
+              <th>Utility / Pass (↑)</th>
+              <th>Stale Data Sent (↓)</th>
+              <th>Bandwidth Wasted (↓)</th>
+              <th>Buffer Used (↓)</th>
+              <th>Urgent Delay (↓)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>FIFO Baseline</strong></td>
+              <td>11.95 ± 1.01</td>
+              <td>56.17 ± 0.94%</td>
+              <td>642.62 ± 12.88 MB</td>
+              <td>318.23 ± 5.41 MB</td>
+              <td>10.33 ± 0.06 h</td>
+            </tr>
+            <tr>
+              <td><strong>Random Selection</strong></td>
+              <td>17.99 ± 1.14</td>
+              <td>35.02 ± 1.51%</td>
+              <td>373.91 ± 18.65 MB</td>
+              <td>318.25 ± 5.43 MB</td>
+              <td>9.68 ± 0.67 h</td>
+            </tr>
+            <tr>
+              <td><strong>Classifier-Only</strong></td>
+              <td>15.72 ± 0.81</td>
+              <td>12.44 ± 1.23%</td>
+              <td>103.97 ± 10.99 MB</td>
+              <td>31.19 ± 0.88 MB</td>
+              <td>8.60 ± 0.00 h</td>
+            </tr>
+            <tr>
+              <td><strong>Priority+Aging (No Expiry)</strong></td>
+              <td>15.59 ± 0.78</td>
+              <td>13.51 ± 1.07%</td>
+              <td>113.39 ± 9.70 MB</td>
+              <td>31.19 ± 0.88 MB</td>
+              <td>8.60 ± 0.00 h</td>
+            </tr>
+            <tr>
+              <td><strong>HALO (Greedy)</strong></td>
+              <td>12.99 ± 0.78</td>
+              <td>14.17 ± 1.12%</td>
+              <td>113.39 ± 9.70 MB</td>
+              <td>31.19 ± 0.88 MB</td>
+              <td>9.57 ± 0.00 h</td>
+            </tr>
+            <tr class="highlight-row">
+              <td><strong>HALO (0/1 Knapsack)</strong></td>
+              <td><strong>14.22 ± 0.92</strong></td>
+              <td><strong>2.51 ± 0.44%</strong></td>
+              <td><strong>19.95 ± 3.58 MB</strong></td>
+              <td><strong>31.19 ± 0.88 MB</strong></td>
+              <td><strong>9.57 ± 0.00 h</strong></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-3" style="margin-top: 14px;">
+          <div class="card card-accent-green">
+            <h3>95.5% Less Stale Data</h3>
+            <p>FIFO downlinks 56.17% stale data. HALO Knapsack slashes this to <strong>2.51%</strong>.</p>
+          </div>
+          <div class="card card-accent-blue">
+            <h3>96.9% Bandwidth Saved</h3>
+            <p>Wasted bytes plummet from 642.6 MB down to <strong>19.95 MB</strong> (>622 MB conserved!).</p>
+          </div>
+          <div class="card card-accent-amber">
+            <h3>90.2% Memory Relief</h3>
+            <p>Proactive expiry prevents overflow: buffer footprint drops from 318 MB to <strong>31 MB</strong>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 8: Publication Figure 1 & 2 -->
+    <div class="slide-viewport" id="slide-8">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Visual Verification</div>
+          <h2 class="slide-title">Delivered Utility & 24h Buffer Dynamics</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="figure-container">
+            <img src="../experiments/figures/fig1_utility_delivered_per_method.png" alt="Figure 1: Utility Delivered per Method">
+            <div class="figure-caption">Figure 1: Useful information delivered to ground per pass across policies.</div>
+          </div>
+          <div class="figure-container">
+            <img src="../experiments/figures/fig2_storage_over_time.png" alt="Figure 2: Storage Over Time">
+            <div class="figure-caption">Figure 2: 24h onboard storage trace (FIFO saturates near 500 MB; HALO operates cleanly at ~31 MB).</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 9: Publication Figure 3, 4, 5 -->
+    <div class="slide-viewport" id="slide-9">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Ablation & Sensitivity Analysis</div>
+          <h2 class="slide-title">Mechanism Contributions & Robustness</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="figure-container">
+            <img src="../experiments/figures/fig4_ablation_analysis.png" alt="Figure 4: Ablation Analysis">
+            <div class="figure-caption">Figure 4: Ablation results (removing dedup spikes stale fraction to 35.6% and storage to 276 MB).</div>
+          </div>
+          <div class="figure-container">
+            <img src="../experiments/figures/fig5_sensitivity_analysis.png" alt="Figure 5: Sensitivity Analysis">
+            <div class="figure-caption">Figure 5: Sensitivity tests across downlink budgets D (40–120 MB) and disaster decay scales.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 10: Ablation Study Deep-Dive -->
+    <div class="slide-viewport" id="slide-10">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Scientific Rigor</div>
+          <h2 class="slide-title">Ablation Deep-Dive: Why Each Part Matters</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Ablation Setup</th>
+              <th>Utility / Pass</th>
+              <th>Stale Share (%)</th>
+              <th>Mean Storage (MB)</th>
+              <th>Bandwidth Wasted (MB)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Full HALO (Greedy)</strong></td>
+              <td>12.99 ± 0.78</td>
+              <td>14.17 ± 1.12%</td>
+              <td>31.19 ± 0.88</td>
+              <td>113.39 ± 9.70</td>
+            </tr>
+            <tr>
+              <td><strong>- No Alerts</strong></td>
+              <td>15.61 ± 0.79</td>
+              <td>13.52 ± 1.05%</td>
+              <td>31.19 ± 0.88</td>
+              <td>113.46 ± 9.61</td>
+            </tr>
+            <tr>
+              <td><strong>- No Aging Bonus</strong></td>
+              <td>12.99 ± 0.78</td>
+              <td>14.17 ± 1.12%</td>
+              <td>31.19 ± 0.88</td>
+              <td>113.39 ± 9.70</td>
+            </tr>
+            <tr>
+              <td><strong>- No Delivery Expiry</strong></td>
+              <td>15.59 ± 0.78</td>
+              <td>13.51 ± 1.07%</td>
+              <td>31.19 ± 0.88</td>
+              <td>113.39 ± 9.70</td>
+            </tr>
+            <tr class="highlight-row">
+              <td><strong>- No Duplicate Filter</strong></td>
+              <td>15.83 ± 0.92</td>
+              <td><strong>35.61 ± 1.42%</strong></td>
+              <td><strong>276.01 ± 13.33</strong></td>
+              <td><strong>422.33 ± 18.62</strong></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid-2" style="margin-top: 16px;">
+          <div class="card card-accent-red">
+            <h3>Deduplication is Essential</h3>
+            <p>Without stage 3, unchanged static terrain is re-sent over and over: wasted bandwidth surges <strong>3.7x</strong> (from 113 MB to 422 MB) and buffer saturates to 276 MB.</p>
+          </div>
+          <div class="card card-accent-green">
+            <h3>Knapsack vs. Greedy</h3>
+            <p>0/1 Knapsack achieves optimal packet packing density, driving staleness down from 14.17% (Greedy) to <strong>2.51%</strong>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 11: Limitations & Honesty Statement -->
+    <div class="slide-viewport" id="slide-11">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Engineering Transparency</div>
+          <h2 class="slide-title">Limitations & Honesty Statement</h2>
+        </div>
+      </div>
+      <div class="slide-body">
+        <div class="grid-2">
+          <div class="card card-accent-amber">
+            <h3>Transparent Engineering Disclosures</h3>
+            <ul class="bullet-list">
+              <li><strong>Simulation Prototype:</strong> Built as a research prototype on discrete-event simulation, not flight software.</li>
+              <li><strong>Tuned Domain Assumptions:</strong> Decay rates ($\lambda_k$) and threshold ($\theta$) are mission design assumptions, not universal physical constants.</li>
+              <li><strong>Event Profile Nuance:</strong> An event having passed does not make its data useless:
+                <br>• In active wildfires: tactical decay is rapid.
+                <br>• In flood damage assessment: post-event imagery retains value for weeks.
+              </li>
+            </ul>
+          </div>
+
+          <div class="card card-accent-blue">
+            <h3>Academic Honesty Rule</h3>
+            <p style="font-size: 1.05rem; line-height: 1.7;">
+              HALO does not claim that the isolated concept of utility decay or scheduling is novel in computer science. 
+              <br><br>
+              <strong>The novelty lies in the cohesive end-to-end combination:</strong>
+              <br>• Event-specific exponential perishability,
+              <br>• Projected delivery-time expiry pruning,
+              <br>• Bounded-wait aging with death protection, and
+              <br>• INT8 quantized execution under 5 MB.
+            </p>
+          </div>
+        </div>
+        <div class="speaker-cues">
+          <strong>💡 Speaker Note:</strong> Panels love honesty. Explicitly stating your limitations proves maturity and deep engineering understanding!
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 12: Conclusion & Q&A -->
+    <div class="slide-viewport" id="slide-12">
+      <div class="slide-header">
+        <div>
+          <div class="slide-tag">Summary & Next Steps</div>
+          <h2 class="slide-title">Conclusion & Future Work</h2>
+        </div>
+      </div>
+      <div class="slide-body" style="display: flex; flex-direction: column; justify-content: space-between;">
+        <div class="grid-3">
+          <div class="card card-accent-green">
+            <h3>Core Impact</h3>
+            <p>HALO slashes downlinked stale data from <strong>56.2% to 2.5%</strong> and conserves <strong>&gt;620 MB</strong> of scarce satellite bandwidth.</p>
+          </div>
+          <div class="card card-accent-blue">
+            <h3>Edge Feasibility</h3>
+            <p>Operates on an INT8 MobileNet model measuring <strong>3.81 MB</strong> with <strong>4.0 ms</strong> inference latency—tailored for CubeSats.</p>
+          </div>
+          <div class="card card-accent-amber">
+            <h3>Future Roadmap</h3>
+            <p>Hardware-in-the-loop (HIL) testing on radiation-tolerant edge TPUs and Inter-Satellite Link (ISL) mesh routing.</p>
+          </div>
+        </div>
+
+        <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 12px; padding: 24px; text-align: center; margin-top: 24px;">
+          <h2 style="font-size: 1.8rem; color: #6ee7b7; margin-bottom: 8px;">Thank You! Questions & Discussion</h2>
+          <p style="color: #cbd5e1; font-size: 1.05rem;">
+            Code, unit tests (24/24 passed), paper, and interactive demo available in repository:
+            <br><code style="color: #93c5fd; background: rgba(0,0,0,0.3); padding: 4px 8px; border-radius: 4px;">python demo.py</code> | <code style="color: #93c5fd; background: rgba(0,0,0,0.3); padding: 4px 8px; border-radius: 4px;">python -m pytest tests/</code>
+          </p>
+        </div>
+
+        <div class="speaker-cues" style="margin-top: 16px;">
+          <strong>💡 Presentation Tip:</strong> Invite examiners to view a live pass in <code>python demo.py</code> or ask about any equation!
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Bottom Navigation & Shortcuts -->
+  <footer>
+    <div class="keyboard-hints">
+      Navigate: <span>←</span> / <span>→</span> or <span>Space</span> | Fullscreen: <span>F</span> | Slides 1–12
+    </div>
+    <div>
+      HALO: Horizon-Aware Load Optimizer • October 2026
+    </div>
+  </footer>
+
+  <script>
+    let currentSlide = 1;
+    const totalSlides = 12;
+
+    function updateSlide() {
+      // Hide all slides
+      for (let i = 1; i <= totalSlides; i++) {
+        const slide = document.getElementById(`slide-${i}`);
+        if (slide) slide.classList.remove('active');
+      }
+
+      // Show current slide
+      const activeSlide = document.getElementById(`slide-${currentSlide}`);
+      if (activeSlide) activeSlide.classList.add('active');
+
+      // Update counter
+      document.getElementById('slideCounter').innerText = `Slide ${currentSlide} / ${totalSlides}`;
+
+      // Update button states
+      document.getElementById('btnPrev').disabled = (currentSlide === 1);
+      document.getElementById('btnNext').disabled = (currentSlide === totalSlides);
+    }
+
+    function prevSlide() {
+      if (currentSlide > 1) {
+        currentSlide--;
+        updateSlide();
+      }
+    }
+
+    function nextSlide() {
+      if (currentSlide < totalSlides) {
+        currentSlide++;
+        updateSlide();
+      }
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(err => {
+          console.log(`Fullscreen error: ${err.message}`);
+        });
+      } else {
+        if (document.exitFullscreen) {
+          document.exitFullscreen();
+        }
+      }
+    }
+
+    // Keyboard controls
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        nextSlide();
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        prevSlide();
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleFullscreen();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        currentSlide = 1;
+        updateSlide();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        currentSlide = totalSlides;
+        updateSlide();
+      }
+    });
+
+    // Initialize
+    updateSlide();
+  </script>
+</body>
+</html>

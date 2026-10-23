@@ -69,12 +69,37 @@ HALO/
 ### Setup
 ```bash
 # Clone and enter workspace
-git clone https://github.com/darshan/halo-sat-triage.git
-cd halo-sat-triage
+git clone https://github.com/Hacker-From-Asgaurd/H.A.L.O.git
+cd H.A.L.O
 
 # Install dependencies
 pip install torch torchvision opencv-python-headless scikit-image numpy pandas matplotlib PyYAML pytest
 ```
+
+---
+
+## Quickstart: Interactive Demo & Presentation
+
+### 1. 10-Second Live Terminal Demo
+To demonstrate the full 8-stage pipeline and view the 24-hour mission results comparison:
+```bash
+python demo.py
+```
+
+### 2. Interactive Mission Control Dashboard
+Launch or double-click `dashboard.html` in your web browser:
+```bash
+# Open directly in browser
+start dashboard.html   # On Windows
+```
+Features real-time 16-sector observation swath, live emergency alert injection, storage telemetry, and publication figure viewer.
+
+### 3. Full-Screen Seminar Presentation Deck
+Open `slides/index.html` in any browser:
+```bash
+start slides/index.html   # On Windows
+```
+Contains all 12 presentation slides with keyboard navigation (`←`/`→`, `Space`, `F` for fullscreen, and speaker notes).
 
 ---
 
@@ -84,6 +109,8 @@ pip install torch torchvision opencv-python-headless scikit-image numpy pandas m
 To execute all 6 benchmark policies and 5 ablation configurations across 10 random seeds and reproduce all CSVs:
 ```bash
 python experiments/run_experiments.py --num-seeds 10
+# Or for a quick 2-seed verification:
+python experiments/run_experiments.py --quick
 ```
 Outputs are written to:
 - `experiments/results/halo_benchmark_results.csv` (Raw trials)
