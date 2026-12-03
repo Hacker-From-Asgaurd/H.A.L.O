@@ -98,11 +98,15 @@ class DuplicateFilterConfig:
 
 @dataclass
 class ModelConfig:
-    architecture: str = "mobilenet_v2"
+    architecture: str = "mobilenet_v3_small"
     num_classes: int = 10
     int8_quantization: bool = True
-    model_path: str = "models/halo_mobilenet_v2_int8.pt"
-    full_precision_path: str = "models/halo_mobilenet_v2_fp32.pt"
+    model_path: str = "models/halo_mobilenet_v3_int8.pt"
+    full_precision_path: str = "models/halo_mobilenet_v3_fp32.pt"
+    input_size: List[int] = field(default_factory=lambda: [3, 64, 64])
+    mean: List[float] = field(default_factory=lambda: [0.485, 0.456, 0.406])
+    std: List[float] = field(default_factory=lambda: [0.229, 0.224, 0.225])
+    device: str = "cpu"
     class_usefulness: Dict[str, float] = field(default_factory=dict)
 
     def get_usefulness(self, class_name: str) -> float:
@@ -172,6 +176,28 @@ class ExperimentsConfig:
 
 
 @dataclass
+class ContactModelConfig:
+    mode: str = "deterministic"
+    default_pass_reliability: float = 1.0
+    default_tx_success_rate: float = 1.0
+    min_pass_duration_sec: float = 100.0
+    rain_fade_attenuation_range: Tuple[float, float] = (0.7, 1.0)
+    interruption_probability: float = 0.0
+
+
+@dataclass
+class RAHaloConfig:
+    enabled: bool = False
+    risk_mode: str = "deterministic"
+    opportunity_cost_weight: float = 1.0
+    storage_pressure_threshold: float = 0.75
+    storage_risk_gamma: float = 2.0
+    link_confidence_level: float = 0.90
+    min_utility_threshold: float = 0.08
+    online_reschedule_trigger_pressure: float = 0.85
+
+
+@dataclass
 class HaloConfig:
     system: SystemConfig = field(default_factory=SystemConfig)
     satellite: SatelliteConfig = field(default_factory=SatelliteConfig)
@@ -186,6 +212,8 @@ class HaloConfig:
     scheduler: SchedulerConfig = field(default_factory=SchedulerConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
     experiments: ExperimentsConfig = field(default_factory=ExperimentsConfig)
+    contact_model: ContactModelConfig = field(default_factory=ContactModelConfig)
+    ra_halo: RAHaloConfig = field(default_factory=RAHaloConfig)
 
 
 def load_config(config_path: Optional[str | Path] = None) -> HaloConfig:
@@ -236,6 +264,8 @@ def load_config(config_path: Optional[str | Path] = None) -> HaloConfig:
     sched_cfg = SchedulerConfig(**data.get("scheduler", {}))
     stor_cfg = StorageConfig(**data.get("storage", {}))
     exp_cfg = ExperimentsConfig(**data.get("experiments", {}))
+    cm_cfg = ContactModelConfig(**data.get("contact_model", {}))
+    ra_cfg = RAHaloConfig(**data.get("ra_halo", {}))
 
     return HaloConfig(
         system=sys_cfg,
@@ -251,4 +281,6 @@ def load_config(config_path: Optional[str | Path] = None) -> HaloConfig:
         scheduler=sched_cfg,
         storage=stor_cfg,
         experiments=exp_cfg,
+        contact_model=cm_cfg,
+        ra_halo=ra_cfg,
     )

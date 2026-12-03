@@ -27,6 +27,9 @@ METHODS_BENCHMARK = [
     ("fifo", "FIFO (Arrival Order)"),
     ("random", "Random Selection"),
     ("classifier_only", "Classifier-Only Priority"),
+    ("freshness_only", "Freshness-Only (LIFO/Youngest)"),
+    ("utility_only", "Utility-Only (No Freshness Decay)"),
+    ("edf", "Earliest Deadline First (EDF)"),
     ("priority_aging_no_expiry", "Priority + Aging (No Expiry)"),
     ("halo_greedy", "HALO Full (Greedy S/Byte)"),
     ("halo_knapsack", "HALO Full (0/1 Knapsack)"),
@@ -38,6 +41,8 @@ ABLATION_METHODS = [
     ("ablation_no_aging", "- No Aging Bonus"),
     ("ablation_no_expiry", "- No Delivery Expiry"),
     ("ablation_no_dedup", "- No Duplicate Filter"),
+    ("ablation_no_quality", "- No Quality Filter"),
+    ("ablation_no_decay", "- No Freshness Decay"),
 ]
 
 
@@ -108,6 +113,19 @@ def run_benchmark_experiments(
         "stale_fraction",
         "mean_storage_mb",
         "bytes_wasted_mb",
+        "total_utility",
+        "useful_mb",
+        "utility_per_mb",
+        "mean_age_hours",
+        "deadline_miss_rate",
+        "event_recall",
+        "peak_storage_mb",
+        "storage_util_pct",
+        "drops_quality",
+        "drops_dedup",
+        "evicted_storage",
+        "pruned_expiry",
+        "sched_cpu_ms",
     ]
 
     summary_rows = []
@@ -177,6 +195,19 @@ def run_ablation_experiments(
         "stale_fraction",
         "mean_storage_mb",
         "bytes_wasted_mb",
+        "total_utility",
+        "useful_mb",
+        "utility_per_mb",
+        "mean_age_hours",
+        "deadline_miss_rate",
+        "event_recall",
+        "peak_storage_mb",
+        "storage_util_pct",
+        "drops_quality",
+        "drops_dedup",
+        "evicted_storage",
+        "pruned_expiry",
+        "sched_cpu_ms",
     ]
 
     summary_rows = []
@@ -204,10 +235,14 @@ def main():
     parser = argparse.ArgumentParser(description="HALO Experiment Runner")
     parser.add_argument("--num-seeds", type=int, default=10, help="Number of seeds to run")
     parser.add_argument("--quick", action="store_true", help="Quick verification run with 2 seeds")
+    parser.add_argument("--results-dir", type=str, default=None, help="Directory to save CSV outputs")
     args = parser.parse_args()
 
     config = load_config()
-    results_dir = Path(config.experiments.results_dir)
+    if args.results_dir:
+        results_dir = Path(args.results_dir)
+    else:
+        results_dir = Path(config.experiments.results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
 
     if args.quick:

@@ -1,0 +1,240 @@
+{
+  "manifest_version": "1.0.0",
+  "project": "HALO (Horizon-Aware Load Optimizer)",
+  "git_commit": "1cb17683df484d7237201a43a37bdd79b550de15",
+  "git_branch": "research/ra-halo",
+  "generated_at": "2026-10-24T01:48:00+05:30",
+  "environment": {
+    "python_version": "3.13.7 (tags/v3.13.7:bcee1c3, Aug 14 2025, 14:15:11) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "os": "Windows",
+    "architecture": "AMD64"
+  },
+  "dependencies": {
+    "torch": "2.14.1+cpu",
+    "torchvision": "0.29.1+cpu",
+    "opencv": "5.0.0",
+    "scikit_image": "0.26.0",
+    "pandas": "3.0.2",
+    "numpy": "2.4.4",
+    "pytest": "9.1.1"
+  },
+  "model_artifacts": {
+    "fp32": {
+      "path": "models/halo_mobilenet_v3_fp32.pt",
+      "sha256": "0df6b42d11e660e73253d6e080447b84eb5c9bcc38c905a6515eb5a689d13203",
+      "size_bytes": 4296369
+    },
+    "int8": {
+      "path": "models/halo_mobilenet_v3_int8.pt",
+      "sha256": "b99c2735e48cd371e0e0042f953407dccef21127a4e3c819a5c73f8c23ce4056",
+      "size_bytes": 3995185
+    }
+  },
+  "baseline_preserved_results": {
+    "halo_ablation_results.csv": {
+      "path": "results/baseline\\halo_ablation_results.csv",
+      "sha256": "5af8416ccd63fd60fbf47addcdd3ced902d56fb3a22d641915d4c3406f8ae11a",
+      "size_bytes": 5309
+    },
+    "halo_ablation_summary.csv": {
+      "path": "results/baseline\\halo_ablation_summary.csv",
+      "sha256": "2336353c8e6d77cfa8d20c1dd8528a2866d963f2b36f15b8cc326172338cf10e",
+      "size_bytes": 1470
+    },
+    "halo_benchmark_results.csv": {
+      "path": "results/baseline\\halo_benchmark_results.csv",
+      "sha256": "dcfe3eb2e4ddefe0f50606bb9d91ec374c8baa7d4e3db95780872bcf2b286b3f",
+      "size_bytes": 6455
+    },
+    "halo_benchmark_summary.csv": {
+      "path": "results/baseline\\halo_benchmark_summary.csv",
+      "sha256": "99d296147d80f4ad92e43e4548904cad611962c79b346418176f40c5151e7fad",
+      "size_bytes": 1687
+    },
+    "halo_storage_timeseries.csv": {
+      "path": "results/baseline\\halo_storage_timeseries.csv",
+      "sha256": "51cfbfb853f998eb1d6ad6aa446f2870dd5cc71c54abee01ee1f7b5d19c65368",
+      "size_bytes": 973779
+    }
+  },
+  "baseline_figures": {
+    "fig1_utility_delivered_per_method.png": {
+      "path": "experiments/figures\\fig1_utility_delivered_per_method.png",
+      "sha256": "18cad0ef406c7995edd3e72117ff87e0918e715a4728552e58c9b7c9922630ff",
+      "size_bytes": 148860
+    },
+    "fig2_storage_over_time.png": {
+      "path": "experiments/figures\\fig2_storage_over_time.png",
+      "sha256": "eb13f36ea26d9a75909b13f6797e90d511f0d5525dd7683173693dab3248871f",
+      "size_bytes": 244804
+    },
+    "fig3_urgent_image_delay.png": {
+      "path": "experiments/figures\\fig3_urgent_image_delay.png",
+      "sha256": "483ea4a01856f158a435bd993e92e2108ebb2b5ab72850897768d5f196b2b7ef",
+      "size_bytes": 99697
+    },
+    "fig4_ablation_analysis.png": {
+      "path": "experiments/figures\\fig4_ablation_analysis.png",
+      "sha256": "74e51c343b7fe4a0df87cc17feb6c45d8797992cae3e082b41828228e9c59ba9",
+      "size_bytes": 200692
+    },
+    "fig5_sensitivity_analysis.png": {
+      "path": "experiments/figures\\fig5_sensitivity_analysis.png",
+      "sha256": "b6228ed0b163ddb042cf161bff2720fa0a8e637bad7e72b848a9f9571b545500",
+      "size_bytes": 260832
+    }
+  },
+  "random_seeds": [
+    42,
+    101,
+    202,
+    303,
+    404,
+    505,
+    606,
+    707,
+    808,
+    909
+  ],
+  "configuration_snapshot": {
+    "system": {
+      "seed": 42,
+      "log_level": "INFO"
+    },
+    "satellite": {
+      "storage_capacity_mb": 500.0,
+      "capture_interval_sec": 45.0,
+      "simulation_duration_hours": 24.0
+    },
+    "ground_pass": {
+      "pass_duration_min": 10.0,
+      "pass_interval_min": 95.0,
+      "downlink_budget_mb_per_pass": 80.0
+    },
+    "utility_model": {
+      "expiry_threshold": 0.15,
+      "aging_beta": 0.04,
+      "aging_w_max_hours": 6.0,
+      "covered_area_base_score": 0.05
+    },
+    "decay_rates": {
+      "fire_or_smoke": 1.0,
+      "ship_or_vehicle": 0.5,
+      "flood": 0.05,
+      "crop_or_land_use": 0.005,
+      "default": 0.02
+    },
+    "quality_filter": {
+      "min_quality_score": 0.35,
+      "max_cloud_fraction": 0.6,
+      "min_blur_score": 25.0,
+      "min_mean_luminance": 20.0,
+      "max_mean_luminance": 240.0,
+      "min_variance": 10.0
+    },
+    "duplicate_filter": {
+      "min_change_threshold": 0.12,
+      "max_duplicate_similarity": 0.88
+    },
+    "model": {
+      "architecture": "mobilenet_v2",
+      "num_classes": 10,
+      "int8_quantization": true,
+      "model_path": "models/halo_mobilenet_v2_int8.pt",
+      "full_precision_path": "models/halo_mobilenet_v2_fp32.pt",
+      "class_usefulness": {
+        "fire": 1.0,
+        "flood": 0.9,
+        "ship_harbor": 0.85,
+        "highway_infrastructure": 0.7,
+        "industrial": 0.65,
+        "residential": 0.5,
+        "forest": 0.45,
+        "annual_crop": 0.35,
+        "permanent_crop": 0.35,
+        "cloudy_or_blank": 0.05
+      }
+    },
+    "alerts": {
+      "default_boost": 2.5,
+      "scenario_alerts": [
+        {
+          "alert_id": "ALT-001",
+          "delivery_pass_index": 2,
+          "region_tile": "TILE-04",
+          "event_type": "fire_or_smoke",
+          "boost_factor": 3.0,
+          "duration_hours": 3.0
+        },
+        {
+          "alert_id": "ALT-002",
+          "delivery_pass_index": 5,
+          "region_tile": "TILE-11",
+          "event_type": "flood",
+          "boost_factor": 2.2,
+          "duration_hours": 12.0
+        }
+      ]
+    },
+    "events": {
+      "scenario_events": [
+        {
+          "event_id": "EVT-FIRE-01",
+          "start_hour": 4.5,
+          "duration_hours": 3.5,
+          "tile_id": "TILE-04",
+          "event_type": "fire_or_smoke",
+          "ground_truth_importance": 1.0
+        },
+        {
+          "event_id": "EVT-FLOOD-01",
+          "start_hour": 10.0,
+          "duration_hours": 14.0,
+          "tile_id": "TILE-11",
+          "event_type": "flood",
+          "ground_truth_importance": 0.9
+        },
+        {
+          "event_id": "EVT-SHIP-01",
+          "start_hour": 15.0,
+          "duration_hours": 4.0,
+          "tile_id": "TILE-08",
+          "event_type": "ship_or_vehicle",
+          "ground_truth_importance": 0.85
+        }
+      ]
+    },
+    "scheduler": {
+      "default_algorithm": "greedy",
+      "knapsack_discretization_kb": 50
+    },
+    "storage": {
+      "eviction_policy": "halo"
+    },
+    "experiments": {
+      "num_seeds": 10,
+      "seed_list": [
+        42,
+        101,
+        202,
+        303,
+        404,
+        505,
+        606,
+        707,
+        808,
+        909
+      ],
+      "results_dir": "experiments/results",
+      "figures_dir": "experiments/figures"
+    }
+  },
+  "test_summary": {
+    "total_collected": 24,
+    "passed": 24,
+    "failed": 0,
+    "warnings": 4,
+    "execution_duration_sec": 36.68
+  }
+}

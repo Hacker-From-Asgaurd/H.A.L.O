@@ -1,0 +1,122 @@
+{
+  "phase": "Phase 4 Gate Deliverable",
+  "artifact": "reports/phase4/scenario_manifest.json",
+  "generated_at": "2026-10-24T02:40:00Z",
+  "description": "Standardized operational scenario catalog for evaluating HALO and RA-HALO satellite schedulers under diverse conditions.",
+  "scenario_count": 7,
+  "scenarios": [
+    {
+      "scenario_id": "nominal",
+      "name": "Nominal Baseline",
+      "description": "Standard 500 MB CubeSat storage, 20 Mbps downlink, 95-min orbit, 45s capture, deterministic link.",
+      "parameters": {
+        "storage_capacity_mb": 500.0,
+        "downlink_bandwidth_mbps": 20.0,
+        "pass_duration_sec": 480.0,
+        "pass_interval_min": 95.0,
+        "capture_interval_sec": 45.0,
+        "contact_mode": "deterministic",
+        "pass_reliability": 1.0,
+        "tx_success_rate": 1.0,
+        "interruption_probability": 0.0
+      }
+    },
+    {
+      "scenario_id": "storage_pressure_high",
+      "name": "High Storage Pressure",
+      "description": "Severely constrained onboard storage (100 MB vs 500 MB nominal). Tests eviction and congestion handling.",
+      "parameters": {
+        "storage_capacity_mb": 100.0,
+        "downlink_bandwidth_mbps": 20.0,
+        "pass_duration_sec": 480.0,
+        "pass_interval_min": 95.0,
+        "capture_interval_sec": 45.0,
+        "contact_mode": "deterministic",
+        "pass_reliability": 1.0,
+        "tx_success_rate": 1.0,
+        "interruption_probability": 0.0
+      }
+    },
+    {
+      "scenario_id": "storage_pressure_low",
+      "name": "Abundant Storage",
+      "description": "Large onboard storage buffer (2000 MB). Tests behavior when buffer overflow drops are eliminated.",
+      "parameters": {
+        "storage_capacity_mb": 2000.0,
+        "downlink_bandwidth_mbps": 20.0,
+        "pass_duration_sec": 480.0,
+        "pass_interval_min": 95.0,
+        "capture_interval_sec": 45.0,
+        "contact_mode": "deterministic",
+        "pass_reliability": 1.0,
+        "tx_success_rate": 1.0,
+        "interruption_probability": 0.0
+      }
+    },
+    {
+      "scenario_id": "intermittent_downlink",
+      "name": "Intermittent Stochastic Downlink",
+      "description": "Variable contact link: 75% pass acquisition probability, 85% packet completion, 15% early lock-loss.",
+      "parameters": {
+        "storage_capacity_mb": 500.0,
+        "downlink_bandwidth_mbps": 20.0,
+        "pass_duration_sec": 480.0,
+        "pass_interval_min": 95.0,
+        "capture_interval_sec": 45.0,
+        "contact_mode": "stochastic",
+        "pass_reliability": 0.75,
+        "tx_success_rate": 0.85,
+        "interruption_probability": 0.15
+      }
+    },
+    {
+      "scenario_id": "high_workload_burst",
+      "name": "High Workload Burst",
+      "description": "Triple capture rate (15-second image interval vs 45s) creating high queue congestion.",
+      "parameters": {
+        "storage_capacity_mb": 500.0,
+        "downlink_bandwidth_mbps": 20.0,
+        "pass_duration_sec": 480.0,
+        "pass_interval_min": 95.0,
+        "capture_interval_sec": 15.0,
+        "contact_mode": "deterministic",
+        "pass_reliability": 1.0,
+        "tx_success_rate": 1.0,
+        "interruption_probability": 0.0
+      }
+    },
+    {
+      "scenario_id": "infrequent_contacts",
+      "name": "Infrequent Ground Contacts",
+      "description": "180-minute orbit revisit interval (sparse ground station network). Tests long-term aging and expiry.",
+      "parameters": {
+        "storage_capacity_mb": 500.0,
+        "downlink_bandwidth_mbps": 20.0,
+        "pass_duration_sec": 480.0,
+        "pass_interval_min": 180.0,
+        "capture_interval_sec": 45.0,
+        "contact_mode": "deterministic",
+        "pass_reliability": 1.0,
+        "tx_success_rate": 1.0,
+        "interruption_probability": 0.0
+      }
+    },
+    {
+      "scenario_id": "adverse_space_weather",
+      "name": "Adverse Space Weather",
+      "description": "Severe atmospheric attenuation (rain fade attenuation 0.40 - 0.75) and 70% pass availability.",
+      "parameters": {
+        "storage_capacity_mb": 500.0,
+        "downlink_bandwidth_mbps": 20.0,
+        "pass_duration_sec": 480.0,
+        "pass_interval_min": 95.0,
+        "capture_interval_sec": 45.0,
+        "contact_mode": "stochastic",
+        "pass_reliability": 0.70,
+        "tx_success_rate": 0.75,
+        "interruption_probability": 0.20,
+        "rain_fade_attenuation_range": [0.40, 0.75]
+      }
+    }
+  ]
+}

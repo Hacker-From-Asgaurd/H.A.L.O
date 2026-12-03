@@ -257,40 +257,65 @@ def train_and_quantize_scorer(
 class HALOScorer:
     """Inference engine for the onboard scorer stage."""
 
-    def __init__(self, config: Optional[HaloConfig] = None, use_int8: bool = True):
+    def __init__(self, config: Optional[HaloConfig] = None, use_int8: Optional[bool] = None):
         """Initialize the onboard scorer.
 
         Args:
             config: HaloConfig instance.
-            use_int8: Whether to load quantized INT8 weights.
+            use_int8: Whether to load quantized INT8 weights. If None, derived from config.model.int8_quantization.
         """
         self.config = config or load_config()
-        self.use_int8 = use_int8
+        self.use_int8 = use_int8 if use_int8 is not None else self.config.model.int8_quantization
         self.model = None
-        self._load_or_train_model()
+        self._load_authoritative_model()
 
-    def _load_or_train_model(self) -> None:
-        """Load quantized model or train if not already on disk."""
-        models_dir = Path("models")
-        int8_file = models_dir / "halo_mobilenet_v3_int8.pt"
-        if not int8_file.exists():
-            train_and_quantize_scorer(models_dir=str(models_dir))
+    def _load_authoritative_model(self) -> None:
+        """Load and validate the authoritative model checkpoint specified in configuration.
 
-        if self.use_int8 and int8_file.exists():
-            try:
-                self.model = torch.load(int8_file, map_location="cpu", weights_only=False)
-                self.model.eval()
-                return
-            except Exception:
-                pass
+        Raises:
+            FileNotFoundError: If the configured checkpoint path does not exist.
+            ValueError: If the checkpoint is corrupted or incompatible with the architecture.
+        """
+        mod_cfg = self.config.model
+        target_path = Path(mod_cfg.model_path if self.use_int8 else mod_cfg.full_precision_path)
 
-        # Fallback to FP32 architecture
-        model = HALOScorerNet(num_classes=len(CLASSES))
-        fp32_file = models_dir / "halo_mobilenet_v3_fp32.pt"
-        if fp32_file.exists():
-            model.load_state_dict(torch.load(fp32_file, map_location="cpu", weights_only=True))
-        model.eval()
-        self.model = model
+        if not target_path.exists():
+            raise FileNotFoundError(
+                f"Configured model checkpoint not found: '{target_path}'. "
+                f"Architecture: '{mod_cfg.architecture}', Quantized: {self.use_int8}. "
+                f"Silent substitution of untrained weights is strictly prohibited."
+            )
+
+        try:
+            if self.use_int8:
+                # Dynamic quantized model serialized as torchscript / full model object
+                model = torch.load(target_path, map_location="cpu", weights_only=False)
+            else:
+                model = HALOScorerNet(num_classes=mod_cfg.num_classes)
+                state_dict = torch.load(target_path, map_location="cpu", weights_only=True)
+                model.load_state_dict(state_dict)
+
+            model.eval()
+
+            # Validate inference execution with dummy tensor matching input_size
+            c, h, w = mod_cfg.input_size
+            test_tensor = torch.zeros((1, c, h, w), dtype=torch.float32)
+            with torch.no_grad():
+                test_logits, test_use = model(test_tensor)
+                if test_logits.shape[-1] != mod_cfg.num_classes:
+                    raise ValueError(
+                        f"Checkpoint output dimension mismatch: expected {mod_cfg.num_classes} classes, "
+                        f"got {test_logits.shape[-1]}."
+                    )
+
+            self.model = model
+
+        except Exception as e:
+            if isinstance(e, (FileNotFoundError, ValueError)):
+                raise
+            raise ValueError(
+                f"Failed to load or validate model checkpoint '{target_path}': {str(e)}"
+            ) from e
 
     def score_image(self, pixels: np.ndarray) -> Tuple[str, float, float]:
         """Classify image and return predicted class, usefulness value m, and confidence.
