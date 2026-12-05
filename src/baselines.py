@@ -53,7 +53,6 @@ class GroundStationEvaluator:
     ) -> Tuple[float, bool]:
         """Compute objective useful information delivered to the ground station."""
         import cv2
-        from skimage.metrics import structural_similarity as ssim
 
         # 1. Image Quality factor
         q_res = self.quality_filter.check_quality(img.pixels)

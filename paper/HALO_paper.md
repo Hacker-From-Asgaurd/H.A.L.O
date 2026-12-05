@@ -70,7 +70,7 @@ The onboard operational pipeline executes sequentially upon each acquired frame:
 [2. Quality Filter] ───────────► (Drop Cloud / Blurry / Blank)
        │ Passes
        ▼
-[3. Duplicate Filter] ─────────► (Drop Structural Near-Duplicates)
+[3. Duplicate Filter] ─────────► (Drop MAE-Based Near-Duplicates)
        │ Novel Frame
        ▼
 [4. INT8 Onboard Scorer] ──────► MobileNetV3-Small (Inference: 3.81 ms, Size: 3.81 MB)
@@ -95,7 +95,7 @@ The onboard operational pipeline executes sequentially upon each acquired frame:
 ### 4.1 Base Image Score
 Each incoming image $i$ is evaluated by:
 $$B_i = q_i \cdot m_i \cdot c_i \in [0, 1]$$
-where $q_i \in [0, 1]$ is normalized optical quality (penalizing cloud ratio and blur), $m_i \in [0, 1]$ is the quantized CNN semantic importance, and $c_i \in [0, 1]$ is the structural similarity change against previous tile acquisitions.
+where $q_i \in [0, 1]$ is normalized optical quality (penalizing cloud ratio and blur), $m_i \in [0, 1]$ is the quantized CNN semantic importance, and $c_i \in [0, 1]$ is the scaled MAE change against previous tile acquisitions.
 
 ### 4.2 Time-Decaying Utility
 Utility decays exponentially based on semantic land-cover or disaster event class $k$:
@@ -109,7 +109,7 @@ where $t_i$ is capture timestamp, $A_i(t)$ is ground-uplinked alert amplificatio
 ### 4.3 Delivery Expiry and Bounded-Wait Aging
 Let $t_{\text{next}}$ denote the predicted start of the next ground pass. An item is proactively deleted if:
 $$U_i(t_{\text{next}}) < \theta \implies \text{delete item } i$$
-where $\theta = 0.08$ is the minimum utility threshold. To prevent indefinite starvation of low-decay agricultural frames, HALO applies bounded-wait aging:
+where $\theta = 0.15$ is the minimum utility threshold (matching `config.yaml`). To prevent indefinite starvation of low-decay agricultural frames, HALO applies bounded-wait aging:
 $$S_i(t) = U_i(t) + \beta \cdot \min(w_i, w_{\text{max}}) \cdot \mathbf{1}[U_i(t) \ge \theta]$$
 where $w_i = t - t_i$, $w_{\text{max}} = 6.0$ hours, and $\beta = 0.04\,\text{h}^{-1}$. The indicator function $\mathbf{1}[U_i(t) \ge \theta]$ guarantees that aging never revives stale data.
 

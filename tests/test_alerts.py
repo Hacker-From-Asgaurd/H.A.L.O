@@ -152,3 +152,96 @@ def test_covered_area_rule():
     # Newer image retains original base score
     assert item_new.is_covered is False
     assert item_new.base_score == 0.8
+
+
+def test_covered_area_ablation_and_alt001_edge_case():
+    """Verify ALT-001/ALT-002 covered-area interaction with expiry threshold theta=0.15."""
+    # Variant (a): current clamp 0.05
+    cfg_a = load_config()
+    cfg_a.utility_model.covered_area_base_score = 0.05
+    theta = cfg_a.utility_model.expiry_threshold  # 0.15
+
+    # ALT-001: boost 3.0 -> U(age=0) = 0.05 * 3.0 = 0.15 == theta
+    q_a = UtilityQueue(cfg_a)
+    img_old = ImageRecord(
+        image_id="ALT1-OLD",
+        timestamp=0.0,
+        tile_id="TILE-04",
+        size_bytes=1000,
+        pixels=np.zeros((64, 64, 3), dtype=np.uint8),
+        ground_truth_label="fire_or_smoke",
+        ground_truth_importance=1.0,
+        event_type="fire_or_smoke",
+    )
+    img_new = ImageRecord(
+        image_id="ALT1-NEW",
+        timestamp=45.0,
+        tile_id="TILE-04",
+        size_bytes=1000,
+        pixels=np.zeros((64, 64, 3), dtype=np.uint8),
+        ground_truth_label="fire_or_smoke",
+        ground_truth_importance=1.0,
+        event_type="fire_or_smoke",
+    )
+    it_old = UtilityQueueItem(image=img_old, base_score=0.8, decay_rate=1.0)
+    it_new = UtilityQueueItem(image=img_new, base_score=0.8, decay_rate=1.0)
+    q_a.add(it_old)
+    q_a.add(it_new)
+
+    mgr_a = AlertManager(cfg_a)
+    mgr_a.alerts.clear()
+    mgr_a.add_alert(
+        GroundAlert(
+            alert_id="ALT-001",
+            region_tile="TILE-04",
+            event_type="fire_or_smoke",
+            boost_factor=3.0,
+            created_time_sec=0.0,
+            expiry_time_sec=10000.0,
+            delivery_pass_index=1,
+            is_delivered=True,
+            delivered_at_sec=0.0,
+        )
+    )
+    mgr_a.apply_to_queue(q_a, current_time_sec=0.0)
+    assert it_old.base_score == 0.05
+    # At age=0, 0.05 * 3.0 == 0.15 (theta): strict '<' retains, '<=' prunes
+    assert not q_a.model.is_expired_at_delivery(
+        it_old.base_score, it_old.alert_boost, it_old.decay_rate, 0.0, 0.0, expiry_inclusive=False
+    )
+    assert q_a.model.is_expired_at_delivery(
+        it_old.base_score, it_old.alert_boost, it_old.decay_rate, 0.0, 0.0, expiry_inclusive=True
+    )
+    # Any positive age drops below theta and is pruned
+    assert q_a.model.is_expired_at_delivery(
+        it_old.base_score, it_old.alert_boost, it_old.decay_rate, 0.0, 45.0, expiry_inclusive=False
+    )
+
+    # Variant (b): non-expiring clamp (0.20 > theta=0.15) keeps covered frame alive at capture time
+    cfg_b = load_config()
+    cfg_b.utility_model.covered_area_base_score = 0.20
+    q_b = UtilityQueue(cfg_b)
+    it_old_b = UtilityQueueItem(image=img_old, base_score=0.8, decay_rate=1.0)
+    it_new_b = UtilityQueueItem(image=img_new, base_score=0.8, decay_rate=1.0)
+    q_b.add(it_old_b)
+    q_b.add(it_new_b)
+    mgr_b = AlertManager(cfg_b)
+    mgr_b.alerts.clear()
+    mgr_b.add_alert(
+        GroundAlert(
+            alert_id="ALT-002",
+            region_tile="TILE-11",
+            event_type="flood",
+            boost_factor=2.2,
+            created_time_sec=0.0,
+            expiry_time_sec=10000.0,
+            delivery_pass_index=1,
+            is_delivered=True,
+            delivered_at_sec=0.0,
+        )
+    )
+    # Also check ALT-002 with clamp 0.20 on TILE-11 flood (even unboosted 0.20 >= 0.15)
+    assert not q_b.model.is_expired_at_delivery(
+        0.20, 2.2, 0.05, 0.0, 3600.0, expiry_inclusive=False
+    )
+    assert 0.20 >= theta

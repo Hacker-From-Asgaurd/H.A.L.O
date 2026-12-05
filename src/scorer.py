@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
@@ -54,6 +54,11 @@ class HALOScorerNet(nn.Module):
         # Replace classifier with custom dual head (class logits and calibrated usefulness)
         backbone.classifier = nn.Identity()
         self.backbone = backbone
+        # MobileNetV3 defaults to BatchNorm momentum=0.01, which leaves running stats stale on
+        # small training runs and causes eval-mode collapse; use 0.1 for reliable convergence.
+        for mod in self.backbone.modules():
+            if isinstance(mod, nn.BatchNorm2d):
+                mod.momentum = 0.1
         self.classifier = nn.Sequential(
             nn.Linear(in_features, 128),
             nn.Hardswish(),
@@ -141,10 +146,68 @@ def create_training_data(
     return x_t, y_cls_t, y_use_t
 
 
+def recalibrate_batchnorm(model: nn.Module, loader: torch.utils.data.DataLoader) -> None:
+    """Recompute exact BatchNorm running mean/variance over the training dataset."""
+    bn_momenta = {}
+    for mod in model.modules():
+        if isinstance(mod, nn.BatchNorm2d):
+            bn_momenta[mod] = mod.momentum
+            mod.momentum = None
+            mod.reset_running_stats()
+    model.train()
+    with torch.no_grad():
+        for batch in loader:
+            bx = batch[0]
+            _ = model(bx)
+    for mod, mom in bn_momenta.items():
+        mod.momentum = mom
+
+
+def evaluate_classification_metrics(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    classes: List[str] = CLASSES,
+) -> Dict[str, Any]:
+    """Compute per-class precision, recall, F1, macro-F1, accuracy, and confusion matrix."""
+    n_cls = len(classes)
+    cm = np.zeros((n_cls, n_cls), dtype=int)
+    for yt, yp in zip(y_true, y_pred):
+        if 0 <= int(yt) < n_cls and 0 <= int(yp) < n_cls:
+            cm[int(yt), int(yp)] += 1
+
+    per_class: Dict[str, Dict[str, float]] = {}
+    f1_scores: List[float] = []
+    for idx, cls_name in enumerate(classes):
+        tp = float(cm[idx, idx])
+        fp = float(cm[:, idx].sum() - tp)
+        fn = float(cm[idx, :].sum() - tp)
+        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+        f1 = (2.0 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+        per_class[cls_name] = {
+            "precision": round(prec, 4),
+            "recall": round(rec, 4),
+            "f1": round(f1, 4),
+            "support": int(cm[idx, :].sum()),
+        }
+        f1_scores.append(f1)
+
+    accuracy = float(np.mean(y_true == y_pred)) if len(y_true) > 0 else 0.0
+    macro_f1 = float(np.mean(f1_scores)) if f1_scores else 0.0
+    return {
+        "accuracy": round(accuracy, 4),
+        "macro_f1": round(macro_f1, 4),
+        "per_class": per_class,
+        "confusion_matrix": cm.tolist(),
+    }
+
+
 def train_and_quantize_scorer(
     models_dir: str = "models",
-    epochs: int = 15,
+    epochs: int = 20,
     seed: int = 42,
+    samples_per_class_train: int = 60,
+    samples_per_class_test: int = 20,
 ) -> Dict[str, Any]:
     """Train MobileNet scorer, apply INT8 quantization, and report accuracy/size/speed.
 
@@ -152,6 +215,8 @@ def train_and_quantize_scorer(
         models_dir: Directory where model weights are stored.
         epochs: Training epochs.
         seed: Random seed.
+        samples_per_class_train: Training samples generated per class.
+        samples_per_class_test: Held-out test samples generated per class.
 
     Returns:
         Dict containing benchmark metrics before and after quantization.
@@ -164,26 +229,35 @@ def train_and_quantize_scorer(
     int8_path = Path(models_dir) / "halo_mobilenet_v3_int8.pt"
 
     # 1. Prepare data
-    x_train, y_train_cls, y_train_use = create_training_data(num_samples_per_class=35, rng_seed=seed)
-    x_test, y_test_cls, y_test_use = create_training_data(num_samples_per_class=15, rng_seed=seed + 100)
+    x_train, y_train_cls, y_train_use = create_training_data(
+        num_samples_per_class=samples_per_class_train, rng_seed=seed
+    )
+    x_test, y_test_cls, y_test_use = create_training_data(
+        num_samples_per_class=samples_per_class_test, rng_seed=seed + 100
+    )
 
     # 2. Build model and optimizer
     model_fp32 = HALOScorerNet(num_classes=len(CLASSES))
-    optimizer = torch.optim.Adam(model_fp32.parameters(), lr=1e-3, weight_decay=1e-4)
+    optimizer = torch.optim.AdamW(model_fp32.parameters(), lr=2e-3, weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, epochs))
     cls_criterion = nn.CrossEntropyLoss()
     use_criterion = nn.MSELoss()
 
-    model_fp32.train()
     dataset = torch.utils.data.TensorDataset(x_train, y_train_cls, y_train_use)
     loader = torch.utils.data.DataLoader(dataset, batch_size=32, shuffle=True)
 
     for epoch in range(epochs):
+        model_fp32.train()
         for bx, by_cls, by_use in loader:
             optimizer.zero_grad()
             logits, use_pred = model_fp32(bx)
             loss = cls_criterion(logits, by_cls) + 2.0 * use_criterion(use_pred, by_use)
             loss.backward()
             optimizer.step()
+        scheduler.step()
+
+    # Recalibrate BatchNorm running statistics on full training set to prevent eval-mode collapse
+    recalibrate_batchnorm(model_fp32, loader)
 
     # 3. Evaluate FP32 model
     model_fp32.eval()
@@ -191,6 +265,9 @@ def train_and_quantize_scorer(
         test_logits, _ = model_fp32(x_test)
         pred_cls = torch.argmax(test_logits, dim=-1)
         accuracy_fp32 = (pred_cls == y_test_cls).float().mean().item() * 100.0
+        metrics_fp32 = evaluate_classification_metrics(
+            y_test_cls.numpy(), pred_cls.numpy(), CLASSES
+        )
 
         # Benchmark FP32 latency (ms per image)
         latencies = []
@@ -216,6 +293,9 @@ def train_and_quantize_scorer(
         test_logits_int8, _ = model_int8(x_test)
         pred_cls_int8 = torch.argmax(test_logits_int8, dim=-1)
         accuracy_int8 = (pred_cls_int8 == y_test_cls).float().mean().item() * 100.0
+        metrics_int8 = evaluate_classification_metrics(
+            y_test_cls.numpy(), pred_cls_int8.numpy(), CLASSES
+        )
 
         latencies_int8 = []
         for _ in range(50):
@@ -231,13 +311,21 @@ def train_and_quantize_scorer(
     results = {
         "fp32": {
             "accuracy_percent": accuracy_fp32,
+            "macro_f1": metrics_fp32["macro_f1"],
+            "per_class": metrics_fp32["per_class"],
+            "confusion_matrix": metrics_fp32["confusion_matrix"],
             "size_mb": size_fp32_mb,
+            "size_bytes": fp32_path.stat().st_size,
             "inference_time_ms": latency_fp32_ms,
             "path": str(fp32_path),
         },
         "int8": {
             "accuracy_percent": accuracy_int8,
+            "macro_f1": metrics_int8["macro_f1"],
+            "per_class": metrics_int8["per_class"],
+            "confusion_matrix": metrics_int8["confusion_matrix"],
             "size_mb": size_int8_mb,
+            "size_bytes": int8_path.stat().st_size,
             "inference_time_ms": latency_int8_ms,
             "path": str(int8_path),
         },
@@ -246,8 +334,8 @@ def train_and_quantize_scorer(
     # Print required task confirmation
     print("=" * 60)
     print("HALO Onboard Scorer Model Quantization Benchmark:")
-    print(f"FP32 Model  -> Accuracy: {accuracy_fp32:.2f}%, Size: {size_fp32_mb:.2f} MB, Latency: {latency_fp32_ms:.2f} ms")
-    print(f"INT8 Model  -> Accuracy: {accuracy_int8:.2f}%, Size: {size_int8_mb:.2f} MB, Latency: {latency_int8_ms:.2f} ms")
+    print(f"FP32 Model  -> Accuracy: {accuracy_fp32:.2f}%, Macro-F1: {metrics_fp32['macro_f1']:.4f}, Size: {size_fp32_mb:.2f} MB, Latency: {latency_fp32_ms:.2f} ms")
+    print(f"INT8 Model  -> Accuracy: {accuracy_int8:.2f}%, Macro-F1: {metrics_int8['macro_f1']:.4f}, Size: {size_int8_mb:.2f} MB, Latency: {latency_int8_ms:.2f} ms")
     print(f"Size Reduction: {((size_fp32_mb - size_int8_mb) / size_fp32_mb) * 100.0:.1f}%")
     print("=" * 60)
 

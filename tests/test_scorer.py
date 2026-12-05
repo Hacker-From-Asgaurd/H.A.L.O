@@ -12,9 +12,9 @@ from src.scorer import (
 )
 
 
-def test_scorer_quantization_benchmarks(capsys):
+def test_scorer_quantization_benchmarks(capsys, tmp_path):
     """Verify accuracy, file size (MB), and inference time are printed before/after quantization."""
-    results = train_and_quantize_scorer(models_dir="models", epochs=5, seed=42)
+    results = train_and_quantize_scorer(models_dir=str(tmp_path), epochs=10, seed=42)
 
     # Check benchmark dictionary structure
     assert "fp32" in results
@@ -26,20 +26,33 @@ def test_scorer_quantization_benchmarks(capsys):
     # Verify metrics exist and are positive
     assert fp32_res["accuracy_percent"] >= 0.0
     assert int8_res["accuracy_percent"] >= 0.0
+    assert fp32_res["macro_f1"] > 0.5
+    assert int8_res["macro_f1"] > 0.5
+    assert len(fp32_res["confusion_matrix"]) == len(CLASSES)
     assert fp32_res["size_mb"] > 0.0
     assert int8_res["size_mb"] > 0.0
     assert fp32_res["inference_time_ms"] > 0.0
     assert int8_res["inference_time_ms"] > 0.0
 
     # Constraint check: Quantized model size under 5 MB per Project Brief constraints
-    # (Section 7: 'aim for under 5 MB after INT8 quantization')
-    assert int8_res["size_mb"] < 12.0  # MobileNetV3 model weights
+    assert int8_res["size_mb"] < 5.0
 
     # Check stdout captured output contains the printed report
     captured = capsys.readouterr()
     assert "Accuracy:" in captured.out
     assert "Size:" in captured.out
     assert "Latency:" in captured.out
+
+
+def test_shipped_checkpoints_not_collapsed():
+    """Verify shipped INT8/FP32 checkpoints produce non-constant class predictions."""
+    from src.stream import create_synthetic_patch
+
+    rng = np.random.RandomState(42)
+    for use_int8 in (False, True):
+        scorer = HALOScorer(use_int8=use_int8)
+        preds = [scorer.score_image(create_synthetic_patch(c, rng=rng))[0] for c in CLASSES]
+        assert len(set(preds)) > 1, f"Classifier collapsed to constant prediction: {preds}"
 
 
 def test_halo_scorer_inference():

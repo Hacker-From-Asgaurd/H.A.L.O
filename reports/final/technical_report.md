@@ -19,19 +19,19 @@ The **HALO** (Horizon-Aware Load Optimizer) project addresses the acute bandwidt
   [Optical Sensor]
          │ Raw compressed frame
          ▼
-  [Stage 2: Quality Screening] ───────► Drop defective imagery (Cloud coverage > 60%, blur variance < 100)
+  [Stage 2: Quality Screening] ───────► Drop defective imagery (Cloud coverage > 60%, blur variance < 25.0)
          │ Passes screening
          ▼
-  [Stage 3: Duplicate Filtering] ─────► Drop near-duplicates (Tile structural change c_i < 0.20)
+  [Stage 3: Duplicate Filtering] ─────► Drop near-duplicates (Tile MAE change c_i < 0.12)
          │ Novel acquisition
          ▼
-  [Stage 4: Quantized Scorer] ────────► MobileNetV3-Small INT8 (< 4 MB, 3.8 ms inference latency)
+  [Stage 4: Quantized Scorer] ────────► MobileNetV3-Small INT8 (3.81 MiB, < 10 ms CPU latency)
          │ Semantic class + usefulness m_i
          ▼
   [Stage 5: Utility Queue] ───────────► Exponential freshness decay: U_i(t) = B_i * A_i * exp(-lambda * dt)
          │ Alert synchronization
          ▼
-  [Stage 6: Delivery Expiry Pruning] ─► Proactive deletion: U_i(t_next) < theta (theta = 0.08)
+  [Stage 6: Delivery Expiry Pruning] ─► Proactive deletion: U_i(t_next) < theta (theta = 0.15)
          │ Surviving candidates
          ▼
   [Stage 7: Downlink Scheduler] ──────► 0/1 Knapsack or Greedy:
@@ -50,7 +50,7 @@ The **HALO** (Horizon-Aware Load Optimizer) project addresses the acute bandwidt
 $$B_i = q_i \cdot m_i \cdot c_i \in [0, 1]$$
 - $q_i$: Image optical clarity (penalizing cloud obscuration and sensor motion blur).
 - $m_i$: Quantized MobileNet usefulness score calibrated across 10 land-cover/event categories.
-- $c_i$: Structural similarity difference relative to the previous observation of the same geographic tile.
+- $c_i$: Scaled Mean Absolute Error (MAE) pixel-difference relative to the previous observation of the same geographic tile.
 
 ### 2.2 Time-Decaying Utility & Ground Alert Amplification
 $$U_i(t) = B_i \cdot A_i(t) \cdot e^{-\lambda_k (t - t_i)}$$
@@ -81,7 +81,7 @@ $$\Delta V_i(t) = \max\left(0, \; \mathbb{E}[V_i(t_{\text{curr}})] - \gamma \cdo
 ### 3.1 Neural Network Model Resolution
 - **Architecture**: `mobilenet_v3_small` with custom dual-head output (`logits`, `usefulness_score`).
 - **Quantization**: PyTorch Dynamic INT8 Quantization (`qint8`).
-- **Disk Size**: FP32: $15.24\text{ MB} \to$ INT8: **$3.81\text{ MB}$** ($75.0\%$ reduction).
+- **Disk Size**: FP32: $4.10\text{ MiB}$ ($4,296,369$ bytes) $\to$ INT8: **$3.81\text{ MiB}$** ($3,995,121$ bytes; $7.0\%$ reduction from dynamic quantization of `nn.Linear` layers).
 - **Execution Latency**: $3.81\text{ ms}$ per image on single-thread CPU.
 - **Strict Checkpoint Verification**: Automatic validation at model loading; silent substitution of untrained weights is strictly prohibited.
 

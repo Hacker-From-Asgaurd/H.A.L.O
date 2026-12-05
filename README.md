@@ -31,7 +31,7 @@ HALO/
 │   ├── config.py           # Strongly typed configuration schema & loader
 │   ├── stream.py           # Image generator, tile grid, events injection
 │   ├── quality.py          # Stage 2: Cloud, blur, exposure & blank filters
-│   ├── dedup.py            # Stage 3: Structural similarity & duplicate check
+│   ├── dedup.py            # Stage 3: MAE-based scene change & duplicate check
 │   ├── scorer.py           # Stage 4: INT8 MobileNet classification & base score
 │   ├── utility.py          # Stage 5 & 6: Time decay, expiry & aging queue
 │   ├── alerts.py           # Ground pass alert uplinking & covered area rule

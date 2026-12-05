@@ -95,3 +95,33 @@ def test_aging_never_raises_expired_image():
     # Critical criterion: S_i(t) must equal stale_u, no bonus added!
     assert score_with_aging == stale_u
     assert score_with_aging < theta
+
+
+def test_expiry_threshold_boundary_lt_vs_le():
+    """Explicitly test strict (<) vs inclusive (<=) boundary when U_i == theta."""
+    config = load_config()
+    model = UtilityModel(config)
+    theta = config.utility_model.expiry_threshold  # 0.15
+
+    # Exact equality: base=0.05 * boost=3.0 * exp(0) = 0.15 == theta
+    # Strict '<': NOT expired; aging bonus applies (1[U >= theta] == 1)
+    assert not model.is_expired_at_delivery(
+        base_score=0.05,
+        alert_boost=3.0,
+        decay_rate=1.0,
+        capture_time_sec=0.0,
+        next_pass_time_sec=0.0,
+        expiry_inclusive=False,
+    )
+    assert model.compute_aging_score(theta, wait_time_hours=1.0, expiry_inclusive=False) > theta
+
+    # Inclusive '<=': treated as expired at U == theta; aging bonus is zero
+    assert model.is_expired_at_delivery(
+        base_score=0.05,
+        alert_boost=3.0,
+        decay_rate=1.0,
+        capture_time_sec=0.0,
+        next_pass_time_sec=0.0,
+        expiry_inclusive=True,
+    )
+    assert model.compute_aging_score(theta, wait_time_hours=1.0, expiry_inclusive=True) == theta

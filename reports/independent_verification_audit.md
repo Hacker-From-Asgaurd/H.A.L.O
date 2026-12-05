@@ -161,10 +161,14 @@ Executed via `scripts/hand_calculations_audit.py`:
 - When link availability is deterministic ($p=1.0$), RA-HALO Knapsack selects the exact same items as HALO Knapsack. Equivalence is mathematically and empirically confirmed.
 
 ### 5.4 Risk-Aware Eviction Nuance
-- In `src/ra_halo.py`, `risk_aware_evict()` computes retention priority:
-  $$\text{retention\_priority} = \frac{0.30 \cdot \Delta V_i + 0.70 \cdot \psi_i}{\text{size}_i}$$
-  where $\psi_i = \mathbb{E}[V_i(t_{\text{next}})]$ is future survival value.
-- **Finding**: If an urgent observation cannot survive until $t_{\text{next}}$ ($U_i(t_{\text{next}}) < \theta$), its $\psi_i = 0$, but its $\Delta V_i = \mathbb{E}[V_i(t_{\text{curr}})] > 0$. If storage is congested *between* passes when no pass is active, the frame will expire before the next pass anyway. Evicting it to make room for a newly captured image that *can* survive to $t_{\text{next}}$ is mathematically rational. No defect found.
+- In `src/ra_halo.py`, `risk_aware_evict()` sorts items in ascending eviction order using the actual key:
+  $$\text{evict\_key}(i) = \left(\mathbf{1}[\neg\text{is\_expired}(i)],\; \frac{\mathbb{E}[V_i(t_{\text{next}})]}{\text{size}_i},\; -\text{size}_i\right)$$
+  where $\mathbb{E}[V_i(t_{\text{next}})] = P(\text{link success}) \cdot U_i(t_{\text{next}}) \cdot \mathbf{1}[U_i(t_{\text{next}}) \ge \theta]$ is the future survival value at the next contact (with $\Delta V_i$ used only in `calculate_priorities()` for downlink scheduling, not in eviction).
+- **Re-derived Finding**:
+  1. Already-expired frames (`is_expired == True`) are evicted first (`0` before `1`).
+  2. Among non-expired frames, any observation that cannot survive until $t_{\text{next}}$ ($U_i(t_{\text{next}}) < \theta$) has $\mathbb{E}[V_i(t_{\text{next}})] = 0$, giving survival density `0.0`, so it is evicted before any frame with positive future survival value $\mathbb{E}[V_i(t_{\text{next}})] > 0$. If storage overflows *between* passes when no downlink is active, evicting a frame that will expire before $t_{\text{next}}$ to retain a frame that *can* survive to $t_{\text{next}}$ is mathematically rational.
+  3. Ties at equal survival density (including when $t_{\text{next}}$ is `None` after the final pass) are broken by `-size_i`, evicting larger frames first to reclaim headroom with fewer drops.
+  4. Note on downlinked items: `risk_aware_evict()` does not accept `already_downlinked_ids` directly, relying on `SimulationRunner` removing acknowledged items from `UtilityQueue` immediately on downlink. Under that caller invariant, no defect is found in the eviction key.
 
 ---
 

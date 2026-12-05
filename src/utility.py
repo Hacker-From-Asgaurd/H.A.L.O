@@ -84,8 +84,15 @@ class UtilityModel:
         decay_rate: float,
         capture_time_sec: float,
         next_pass_time_sec: float,
+        expiry_inclusive: bool = False,
     ) -> bool:
-        """Evaluate expiry rule at delivery time: U_i(t_next) < theta.
+        """Evaluate expiry rule at delivery time.
+
+        By default (``expiry_inclusive=False``), uses strict inequality ``U_i(t_next) < theta``,
+        matching the indicator ``1[U_i(t) >= theta]`` in ``compute_aging_score``. Thus an item
+        sitting exactly at ``U_i == theta`` (e.g., ALT-001 at age 0 with ``0.05 * 3.0 = 0.15``)
+        is NOT expired at age 0, and becomes expired for any ``age > 0`` when ``lambda_k > 0``.
+        When ``expiry_inclusive=True``, uses ``U_i(t_next) <= theta``.
 
         Args:
             base_score: B_i.
@@ -93,9 +100,11 @@ class UtilityModel:
             decay_rate: lambda_k per hour.
             capture_time_sec: Image capture timestamp in seconds.
             next_pass_time_sec: Start timestamp t_next of next pass in seconds.
+            expiry_inclusive: If True, treat ``U == theta`` as expired (``<=``);
+                otherwise strict ``<``.
 
         Returns:
-            bool: True if expected utility at t_next falls below theta (must delete).
+            bool: True if expected utility at t_next triggers expiry deletion.
         """
         expected_age_hours = max(0.0, (next_pass_time_sec - capture_time_sec) / 3600.0)
         expected_u = self.compute_decayed_utility(
@@ -104,12 +113,16 @@ class UtilityModel:
             decay_rate=decay_rate,
             age_hours=expected_age_hours,
         )
-        return expected_u < self.um_cfg.expiry_threshold
+        eps = 1e-12
+        if expiry_inclusive:
+            return expected_u <= (self.um_cfg.expiry_threshold + eps)
+        return expected_u < (self.um_cfg.expiry_threshold - eps)
 
     def compute_aging_score(
         self,
         utility_u: float,
         wait_time_hours: float,
+        expiry_inclusive: bool = False,
     ) -> float:
         """Compute aging score: S_i(t) = U_i(t) + beta * min(w_i, w_max) * 1[U_i(t) >= theta].
 
@@ -118,13 +131,15 @@ class UtilityModel:
         Args:
             utility_u: Current decayed utility U_i(t).
             wait_time_hours: Time waiting in queue w_i in hours.
+            expiry_inclusive: If True, apply ``utility_u <= theta`` as expired cutoff.
 
         Returns:
             Priority score S_i(t).
         """
         theta = self.um_cfg.expiry_threshold
-        # Indicator 1[U_i(t) >= theta]: bonus applies ONLY while above threshold
-        if utility_u < theta:
+        eps = 1e-12
+        is_expired = (utility_u <= theta + eps) if expiry_inclusive else (utility_u < theta - eps)
+        if is_expired:
             # Expired / stale: zero aging bonus
             return float(utility_u)
 
@@ -188,6 +203,7 @@ class UtilityQueue:
         current_time_sec: float,
         next_pass_time_sec: float,
         enable_expiry: bool = True,
+        expiry_inclusive: bool = False,
     ) -> List[UtilityQueueItem]:
         """Prune images whose projected value at next ground pass is below expiry threshold.
 
@@ -195,6 +211,7 @@ class UtilityQueue:
             current_time_sec: Current simulation timestamp.
             next_pass_time_sec: Start time t_next of next ground pass.
             enable_expiry: Toggle for ablation studies (True by default).
+            expiry_inclusive: If True, prune when ``U(t_next) <= theta``; else ``U(t_next) < theta``.
 
         Returns:
             List of expired items deleted from queue.
@@ -212,6 +229,7 @@ class UtilityQueue:
                 decay_rate=item.decay_rate,
                 capture_time_sec=item.image.timestamp,
                 next_pass_time_sec=next_pass_time_sec,
+                expiry_inclusive=expiry_inclusive,
             )
             if is_stale:
                 item.is_expired = True

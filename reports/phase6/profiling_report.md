@@ -29,8 +29,8 @@ To evaluate embedded flight viability, computational bottlenecks were profiled a
 
 ### 1.1 Memory Footprint & Model Size
 - **Deep Learning Model**:
-  - Full Precision FP32: $15.24\text{ MB}$ ($3,991,562$ parameters).
-  - Dynamic INT8 Quantized: **$3.81\text{ MB}$** ($75.0\%$ storage reduction).
+  - Full Precision FP32: $4.10\text{ MiB}$ ($4,296,369$ bytes; $1,051,293$ parameters).
+  - Dynamic INT8 Quantized (`nn.Linear`): **$3.81\text{ MiB}$** ($3,995,121$ bytes; $7.0\%$ size reduction).
   - Maximum Resident Set Size (RSS) during active inference: $< 520\text{ MB}$ on host Python runtime; embedded C/C++ engine runtime $< 32\text{ MB}$.
 - **Storage Queue Overhead**:
   - Each `UtilityQueueItem` metadata record occupies $< 320\text{ bytes}$ in memory.
