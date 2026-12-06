@@ -45,50 +45,82 @@ from src.simulator import ImageRecord, generate_image_stream
 from src.utility import UtilityQueueItem
 
 
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import torch
+
+
+def _run_single_scenario_seed(task: Tuple[int, str, int, List[str]]) -> Tuple[int, str, int, List[Dict[str, Any]], float]:
+    """Worker function executing all methods for one (scenario, seed) pair."""
+    torch.set_num_threads(1)
+    idx, scen_id, seed, methods = task
+    t0 = time.time()
+    base_cfg = load_config()
+    scen_cfg = build_scenario_config(scen_id, base_cfg)
+    scen_runner = SimulationRunner(scen_cfg)
+    stream = generate_image_stream(scen_cfg, seed=seed)
+
+    rows: List[Dict[str, Any]] = []
+    for method in methods:
+        if "ablation" in method or "no_risk" in method or "deterministic_prior" in method:
+            if scen_id not in ["intermittent_downlink", "adverse_space_weather"]:
+                continue
+        metrics, _, _ = scen_runner.run(method=method, seed=seed, stream=stream)
+        rec = metrics.to_dict()
+        rec["scenario_id"] = scen_id
+        rec["method"] = method
+        rec["seed"] = seed
+        rows.append(rec)
+
+    return idx, scen_id, seed, rows, time.time() - t0
+
+
 def run_scenario_evaluations(
     scenario_ids: List[str],
     methods: List[str],
     seeds: List[int],
     output_raw_csv: Path,
+    workers: int = 1,
 ) -> pd.DataFrame:
     """Run paired simulation runs across scenarios, methods, and seeds."""
-    print(f"\n[Phase 5.1] Launching Multi-Scenario Benchmark across {len(scenario_ids)} scenarios, {len(methods)} methods, {len(seeds)} seeds...")
-    records: List[Dict[str, Any]] = []
-    total_runs = len(scenario_ids) * len(seeds)
-    run_idx = 0
-
-    base_cfg = load_config()
-
+    print(
+        f"\n[Phase 5.1] Launching Multi-Scenario Benchmark across {len(scenario_ids)} scenarios, "
+        f"{len(methods)} methods, {len(seeds)} seeds (workers={workers})...",
+        flush=True,
+    )
+    tasks: List[Tuple[int, str, int, List[str]]] = []
+    idx = 0
     for scen_id in scenario_ids:
-        scen_cfg = build_scenario_config(scen_id, base_cfg)
-        scen_runner = SimulationRunner(scen_cfg)
-
         for seed in seeds:
-            run_idx += 1
-            t0 = time.time()
-            # Generate shared stream once per (scenario, seed) to ensure paired equality
-            stream = generate_image_stream(scen_cfg, seed=seed)
+            idx += 1
+            tasks.append((idx, scen_id, seed, methods))
 
-            for method in methods:
-                # Include RA-HALO ablations only under intermittent/adverse scenarios or when specified
-                if "ablation" in method or "no_risk" in method or "deterministic_prior" in method:
-                    if scen_id not in ["intermittent_downlink", "adverse_space_weather"]:
-                        continue
+    total_runs = len(tasks)
+    ordered_results: Dict[int, List[Dict[str, Any]]] = {}
 
-                metrics, downlinked, _ = scen_runner.run(method=method, seed=seed, stream=stream)
-                rec = metrics.to_dict()
-                rec["scenario_id"] = scen_id
-                rec["method"] = method
-                rec["seed"] = seed
-                records.append(rec)
+    if workers <= 1:
+        torch.set_num_threads(1)
+        for task in tasks:
+            r_idx, scen_id, seed, rows, elapsed = _run_single_scenario_seed(task)
+            ordered_results[r_idx] = rows
+            print(f"  [{r_idx:03d}/{total_runs:03d}] Scenario: {scen_id:<22} Seed: {seed:<3} completed in {elapsed:.2f}s", flush=True)
+    else:
+        completed = 0
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            futures = [executor.submit(_run_single_scenario_seed, t) for t in tasks]
+            for fut in as_completed(futures):
+                r_idx, scen_id, seed, rows, elapsed = fut.result()
+                ordered_results[r_idx] = rows
+                completed += 1
+                print(f"  [{completed:03d}/{total_runs:03d}] Scenario: {scen_id:<22} Seed: {seed:<3} completed in {elapsed:.2f}s", flush=True)
 
-            elapsed = time.time() - t0
-            print(f"  [{run_idx:02d}/{total_runs:02d}] Scenario: {scen_id:<22} Seed: {seed:<3} completed in {elapsed:.2f}s")
+    records: List[Dict[str, Any]] = []
+    for k in sorted(ordered_results.keys()):
+        records.extend(ordered_results[k])
 
     df_raw = pd.DataFrame(records)
     output_raw_csv.parent.mkdir(parents=True, exist_ok=True)
     df_raw.to_csv(output_raw_csv, index=False)
-    print(f"Saved {len(df_raw)} raw trial records to {output_raw_csv}")
+    print(f"Saved {len(df_raw)} raw trial records to {output_raw_csv}", flush=True)
     return df_raw
 
 
@@ -636,6 +668,7 @@ def export_publication_tables(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Phase 5 Full Experimental Evaluation")
     parser.add_argument("--seeds", type=int, default=20, help="Number of paired random seeds (default: 20)")
+    parser.add_argument("--workers", type=int, default=8, help="Parallel worker processes (default: 8)")
     parser.add_argument("--skip-sim", action="store_true", help="Skip simulation runs if raw CSV already exists")
     args = parser.parse_args()
 
@@ -672,6 +705,7 @@ def main() -> None:
             methods=methods,
             seeds=seeds,
             output_raw_csv=raw_csv,
+            workers=args.workers,
         )
     else:
         print(f"Loading existing raw simulation records from {raw_csv}...")
