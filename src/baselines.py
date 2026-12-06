@@ -25,6 +25,7 @@ from src.metrics import DownlinkedItemRecord, EvaluationMetrics, calculate_metri
 from src.contact_model import ContactModel
 from src.quality import QualityFilter
 from src.ra_halo import RAHALOScheduler
+from src.scenarios_registry import ScenarioRegistry
 from src.scheduler import greedy_schedule, knapsack_schedule
 from src.scorer import HALOScorer, compute_base_score
 from src.simulator import GroundPass, build_ground_pass_schedule, get_next_pass_start_time
@@ -40,8 +41,9 @@ class GroundStationEvaluator:
     U_delivered = q_ground * m_ground * c_ground * A_ground * e^(-lambda * age)
     """
 
-    def __init__(self, config: HaloConfig):
+    def __init__(self, config: HaloConfig, scenario_registry: Optional[ScenarioRegistry] = None):
         self.config = config
+        self.scenario_registry = scenario_registry or ScenarioRegistry.from_config(config)
         self.quality_filter = QualityFilter(config.quality_filter)
         self.last_received_pixels: Dict[str, np.ndarray] = {}
 
@@ -61,8 +63,11 @@ class GroundStationEvaluator:
         else:
             quality_q = 0.02 if q_res.reason == "blank_image" else 0.05
 
-        # 2. Scene usefulness
-        usefulness_m = img.ground_truth_importance
+        # 2. Scene usefulness & 5. Decay factor via unified multi-label ScenarioRegistry mapping
+        gt_m, decay_rate, _ = self.scenario_registry.evaluate_ground_truth(
+            img.ground_truth_label, img.event_type
+        )
+        usefulness_m = gt_m
 
         # 3. Novelty / Change versus what ground already received for this tile
         tile = img.tile_id
@@ -90,9 +95,8 @@ class GroundStationEvaluator:
                 alert_boost = alert.boost_factor
                 break
 
-        # 5. Decay factor
+        # 5. Exponential decay factor using registry lambda
         age_hr = max(0.0, (delivery_time_sec - img.timestamp) / 3600.0)
-        decay_rate = self.config.decay_rates.get_decay_rate(img.ground_truth_label)
         decay_factor = float(np.exp(-decay_rate * age_hr))
 
         u_delivered = float(quality_q * usefulness_m * change_c * alert_boost * decay_factor)
@@ -103,13 +107,16 @@ class GroundStationEvaluator:
 class SimulationRunner:
     """Executes mission simulations for any designated policy or ablation."""
 
-    def __init__(self, config: Optional[HaloConfig] = None):
-        """Initialize runner with config and onboard pipeline components.
+    def __init__(self, config: Optional[HaloConfig] = None, scenario_registry: Optional[ScenarioRegistry] = None):
+        """Initialize runner with config, validated scenario registry, and onboard pipeline components.
 
         Args:
             config: HaloConfig instance.
+            scenario_registry: Optional validated ScenarioRegistry. If None, loaded from config
+                (raising ScenarioRegistryConfigError if any half_life_hours is null/missing).
         """
         self.config = config or load_config()
+        self.scenario_registry = scenario_registry or ScenarioRegistry.from_config(self.config)
         self.quality_filter = QualityFilter(self.config.quality_filter)
         self.duplicate_filter = DuplicateFilter(self.config.duplicate_filter)
         self.scorer = HALOScorer(self.config)
@@ -141,7 +148,7 @@ class SimulationRunner:
 
         # Reset onboard state and ground station evaluator
         self.duplicate_filter.reset()
-        ground_evaluator = GroundStationEvaluator(self.config)
+        ground_evaluator = GroundStationEvaluator(self.config, scenario_registry=self.scenario_registry)
         alert_mgr = AlertManager(self.config)
         storage_mgr = StorageManager(self.config)
         queue = UtilityQueue(self.config)
@@ -234,10 +241,13 @@ class SimulationRunner:
 
                 # FIFO and Random buffer raw incoming frames up to storage capacity
                 if is_fifo or is_random:
+                    gt_m, gt_lambda, _ = self.scenario_registry.evaluate_ground_truth(
+                        img_record.ground_truth_label, img_record.event_type
+                    )
                     queue_item = UtilityQueueItem(
                         image=img_record,
-                        base_score=img_record.ground_truth_importance,
-                        decay_rate=self.config.decay_rates.get_decay_rate(img_record.ground_truth_label),
+                        base_score=gt_m,
+                        decay_rate=gt_lambda,
                     )
                     queue_item.current_score = 1.0
                     queue_item.current_utility = queue_item.base_score
@@ -264,15 +274,18 @@ class SimulationRunner:
                 else:
                     change_c = 1.0
 
-                # Stage 4: Onboard Scorer (INT8 MobileNet with stream memoization)
-                if "scorer_result" in img_record.metadata:
-                    pred_cls, usefulness_m, _ = img_record.metadata["scorer_result"]
+                # Stage 4: Onboard Scorer (INT8 MobileNet with stream memoization & multi-label registry)
+                if "scorer_probs" in img_record.metadata:
+                    probs_by_cls = img_record.metadata["scorer_probs"]
                 else:
-                    pred_cls, usefulness_m, conf = self.scorer.score_image(img_record.pixels)
-                    img_record.metadata["scorer_result"] = (pred_cls, usefulness_m, conf)
+                    probs_by_cls = self.scorer.score_class_probabilities(img_record.pixels)
+                    img_record.metadata["scorer_probs"] = probs_by_cls
 
+                usefulness_m, registry_lambda, _ = self.scenario_registry.compute_multilabel_utility_and_lambda(
+                    probs_by_cls
+                )
                 base_b = compute_base_score(q_res.quality_score, usefulness_m, change_c)
-                decay_rate = 0.0 if not enable_decay else self.config.decay_rates.get_decay_rate(pred_cls)
+                decay_rate = 0.0 if not enable_decay else registry_lambda
 
                 queue_item = UtilityQueueItem(
                     image=img_record,

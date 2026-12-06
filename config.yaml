@@ -167,3 +167,61 @@ ra_halo:
   min_utility_threshold: 0.08        # Expiry cutoff theta
   online_reschedule_trigger_pressure: 0.85 # Storage pressure threshold to trigger incremental reschedule
 
+scenario_registry:
+  # Modular multi-scenario scorer registry.
+  # NOTE: half_life_hours (T_half) and resulting lambda = ln(2) / T_half are MISSION REQUIREMENTS,
+  # not intrinsic physical constants. Placeholders ship as null and must be supplied explicitly
+  # by the mission operator / user before running scenarios.
+  prob_threshold: 0.50
+  scenarios:
+    - name: "fire_or_smoke"
+      modality: "optical"
+      task: "detection"
+      weight_w_k: 1.00
+      half_life_hours: null
+    - name: "flood"
+      modality: "optical"
+      task: "segmentation"
+      weight_w_k: 0.90
+      half_life_hours: null
+    - name: "ship_or_vehicle"
+      modality: "optical"
+      task: "detection"
+      weight_w_k: 0.85
+      half_life_hours: null
+    - name: "highway"
+      modality: "optical"
+      task: "classification"
+      weight_w_k: 0.70
+      half_life_hours: null
+    - name: "industrial"
+      modality: "optical"
+      task: "classification"
+      weight_w_k: 0.65
+      half_life_hours: null
+    - name: "residential"
+      modality: "optical"
+      task: "classification"
+      weight_w_k: 0.50
+      half_life_hours: null
+    - name: "forest"
+      modality: "multispectral"
+      task: "classification"
+      weight_w_k: 0.45
+      half_life_hours: null
+    - name: "annual_crop"
+      modality: "multispectral"
+      task: "classification"
+      weight_w_k: 0.35
+      half_life_hours: null
+    - name: "sea_lake"
+      modality: "multispectral"
+      task: "classification"
+      weight_w_k: 0.35
+      half_life_hours: null
+    - name: "cloudy_or_blank"
+      modality: "optical"
+      task: "classification"
+      weight_w_k: 0.05
+      half_life_hours: null
+

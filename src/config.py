@@ -198,6 +198,21 @@ class RAHaloConfig:
 
 
 @dataclass
+class ScenarioRegistryItemConfig:
+    name: str
+    modality: str = "optical"
+    task: str = "classification"
+    weight_w_k: float = 0.5
+    half_life_hours: Optional[float] = None
+
+
+@dataclass
+class ScenarioRegistryConfig:
+    prob_threshold: float = 0.50
+    scenarios: List[ScenarioRegistryItemConfig] = field(default_factory=list)
+
+
+@dataclass
 class HaloConfig:
     system: SystemConfig = field(default_factory=SystemConfig)
     satellite: SatelliteConfig = field(default_factory=SatelliteConfig)
@@ -214,6 +229,7 @@ class HaloConfig:
     experiments: ExperimentsConfig = field(default_factory=ExperimentsConfig)
     contact_model: ContactModelConfig = field(default_factory=ContactModelConfig)
     ra_halo: RAHaloConfig = field(default_factory=RAHaloConfig)
+    scenario_registry: ScenarioRegistryConfig = field(default_factory=ScenarioRegistryConfig)
 
 
 def load_config(config_path: Optional[str | Path] = None) -> HaloConfig:
@@ -267,6 +283,13 @@ def load_config(config_path: Optional[str | Path] = None) -> HaloConfig:
     cm_cfg = ContactModelConfig(**data.get("contact_model", {}))
     ra_cfg = RAHaloConfig(**data.get("ra_halo", {}))
 
+    sr_raw = data.get("scenario_registry", {})
+    sr_items = [ScenarioRegistryItemConfig(**item) for item in sr_raw.get("scenarios", [])]
+    sr_cfg = ScenarioRegistryConfig(
+        prob_threshold=sr_raw.get("prob_threshold", 0.50),
+        scenarios=sr_items,
+    )
+
     return HaloConfig(
         system=sys_cfg,
         satellite=sat_cfg,
@@ -283,4 +306,5 @@ def load_config(config_path: Optional[str | Path] = None) -> HaloConfig:
         experiments=exp_cfg,
         contact_model=cm_cfg,
         ra_halo=ra_cfg,
+        scenario_registry=sr_cfg,
     )

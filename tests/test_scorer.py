@@ -75,3 +75,38 @@ def test_base_score_formula():
     expected = 0.9 * 0.8 * 0.7  # 0.504
     actual = compute_base_score(q, m, c)
     assert abs(actual - expected) < 1e-5
+
+
+def test_modality_router_shared_quantized_backbone_and_sar_stub():
+    """Verify optical & 13-band multispectral share quantized backbone, SAR raises NotImplementedError, and per-head metrics report."""
+    from src.scorer import ModalityRouterScorer
+
+    router = ModalityRouterScorer(use_int8=True)
+
+    # Optical (3-ch RGB)
+    rgb = np.full((64, 64, 3), 128, dtype=np.uint8)
+    probs_opt = router.route(rgb, modality="optical")
+    assert len(probs_opt) == len(CLASSES)
+    assert abs(sum(probs_opt.values()) - 1.0) < 1e-4
+
+    # Multispectral (13-band EuroSAT-MS)
+    ms = np.full((64, 64, 13), 1500.0, dtype=np.float32)
+    probs_ms = router.route(ms, modality="multispectral")
+    assert len(probs_ms) == 10
+    assert abs(sum(probs_ms.values()) - 1.0) < 1e-4
+
+    # Shared backbone across heads
+    assert hasattr(router.model, "backbone")
+    assert hasattr(router.model, "optical_head")
+    assert hasattr(router.model, "multispectral_head")
+
+    # SAR stub must raise NotImplementedError (never fake SAR data)
+    with pytest.raises(NotImplementedError):
+        router.route(np.zeros((64, 64, 2), dtype=np.float32), modality="sar")
+
+    # Benchmark per-head size and latency reporting
+    bench = router.benchmark_heads()
+    assert bench["shared_model_mb"] > 0.0
+    assert bench["heads"]["optical"]["median_latency_ms"] > 0.0
+    assert bench["heads"]["multispectral"]["median_latency_ms"] > 0.0
+    assert bench["heads"]["sar"]["implemented"] is False

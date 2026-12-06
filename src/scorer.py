@@ -430,6 +430,214 @@ class HALOScorer:
 
         return predicted_class, fused_m, confidence
 
+    def score_class_probabilities(self, pixels: np.ndarray) -> Dict[str, float]:
+        """Return per-class probability distribution p_k in [0, 1] for optical RGB imagery."""
+        tensor = preprocess_image(pixels)
+        with torch.no_grad():
+            logits, _ = self.model(tensor)
+            probs = torch.softmax(logits, dim=-1).squeeze(0)
+        return {cls_name: float(probs[idx].item()) for idx, cls_name in enumerate(CLASSES)}
+
+
+class SharedBackboneMultiHeadNet(nn.Module):
+    """Modular multi-modality scorer sharing one MobileNetV3-Small backbone across heads.
+
+    - Optical head: 3-channel RGB -> shared backbone -> optical scenario logits.
+    - Multispectral head: 13-channel EuroSAT-MS -> 1x1 spectral adapter -> shared backbone -> MS logits.
+    - SAR head: intentionally unimplemented (raises NotImplementedError).
+    """
+
+    def __init__(
+        self,
+        num_optical_classes: int = len(CLASSES),
+        num_ms_classes: int = 10,
+        pretrained_optical_backbone: Optional[HALOScorerNet] = None,
+    ):
+        super().__init__()
+        if pretrained_optical_backbone is not None:
+            self.backbone = pretrained_optical_backbone.backbone
+            self.optical_head = pretrained_optical_backbone.classifier
+            self.usefulness_head = pretrained_optical_backbone.usefulness_head
+            in_features = self.optical_head[0].in_features
+        else:
+            base = HALOScorerNet(num_classes=num_optical_classes)
+            self.backbone = base.backbone
+            self.optical_head = base.classifier
+            self.usefulness_head = base.usefulness_head
+            in_features = self.optical_head[0].in_features
+
+        self.ms_adapter = nn.Conv2d(13, 3, kernel_size=1, bias=True)
+        # Initialize 13-band -> 3-channel projection near Sentinel-2 RGB bands (B04, B03, B02)
+        with torch.no_grad():
+            self.ms_adapter.weight.zero_()
+            self.ms_adapter.bias.zero_()
+            self.ms_adapter.weight[0, 3, 0, 0] = 1.0  # R <- B04
+            self.ms_adapter.weight[1, 2, 0, 0] = 1.0  # G <- B03
+            self.ms_adapter.weight[2, 1, 0, 0] = 1.0  # B <- B02
+
+        self.multispectral_head = nn.Sequential(
+            nn.Linear(in_features, 128),
+            nn.Hardswish(),
+            nn.Dropout(p=0.2),
+            nn.Linear(128, num_ms_classes),
+        )
+
+    def forward_optical(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Forward pass for 3-channel optical imagery using shared backbone."""
+        feats = self.backbone(x)
+        return self.optical_head(feats), self.usefulness_head(feats).squeeze(-1)
+
+    def forward_multispectral(self, x: torch.Tensor) -> torch.Tensor:
+        """Forward pass for 13-band multispectral imagery using shared backbone."""
+        if x.ndim != 4 or x.shape[1] != 13:
+            raise ValueError(f"Expected 13-band multispectral input (B, 13, H, W), got shape {tuple(x.shape)}.")
+        rgb_proj = self.ms_adapter(x)
+        feats = self.backbone(rgb_proj)
+        return self.multispectral_head(feats)
+
+    def forward_sar(self, x: torch.Tensor) -> torch.Tensor:
+        """SAR head interface stub; raises NotImplementedError until real SAR data/weights exist."""
+        raise NotImplementedError(
+            "SAR modality head is not implemented: no real SAR training or validation dataset is available."
+        )
+
+
+def preprocess_multispectral(bands: np.ndarray, target_size: Tuple[int, int] = (64, 64)) -> torch.Tensor:
+    """Preprocess a 13-band EuroSAT-MS array (H, W, 13) or (13, H, W) into tensor (1, 13, H, W)."""
+    arr = np.asarray(bands, dtype=np.float32)
+    if arr.ndim != 3:
+        raise ValueError(f"Expected 3D multispectral array, got shape {arr.shape}.")
+    if arr.shape[0] == 13 and arr.shape[-1] != 13:
+        arr = np.transpose(arr, (1, 2, 0))
+    if arr.shape[-1] != 13:
+        raise ValueError(f"Expected 13 spectral channels for multispectral input, got shape {arr.shape}.")
+    if arr.shape[:2] != target_size:
+        resized = [
+            np.array(Image.fromarray(arr[:, :, b]).resize(target_size), dtype=np.float32)
+            for b in range(13)
+        ]
+        arr = np.stack(resized, axis=-1)
+    # Sentinel-2 L1C uint16 reflectance typically scales around 0..10000; normalize cleanly if > 1.0
+    if float(np.max(arr)) > 10.0:
+        arr = arr / 10000.0
+    arr = np.transpose(arr, (2, 0, 1))
+    return torch.from_numpy(arr).unsqueeze(0)
+
+
+class ModalityRouterScorer:
+    """Routes imagery by modality across heads sharing a quantized MobileNetV3-Small backbone."""
+
+    def __init__(
+        self,
+        config: Optional[HaloConfig] = None,
+        use_int8: bool = True,
+        ms_classes: Optional[List[str]] = None,
+    ):
+        self.config = config or load_config()
+        self.use_int8 = use_int8
+        self.ms_classes = ms_classes or list(CLASSES)
+
+        # Load trained optical FP32 weights into shared backbone when checkpoint exists
+        fp32_path = Path(self.config.model.full_precision_path)
+        optical_base = HALOScorerNet(num_classes=self.config.model.num_classes)
+        if fp32_path.exists():
+            state = torch.load(fp32_path, map_location="cpu", weights_only=True)
+            optical_base.load_state_dict(state)
+
+        net = SharedBackboneMultiHeadNet(
+            num_optical_classes=self.config.model.num_classes,
+            num_ms_classes=len(self.ms_classes),
+            pretrained_optical_backbone=optical_base,
+        )
+        net.eval()
+
+        if self.use_int8:
+            self.model = torch.ao.quantization.quantize_dynamic(
+                net,
+                {torch.nn.Linear},
+                dtype=torch.qint8,
+            )
+            self.model.eval()
+        else:
+            self.model = net
+
+    def route(self, pixels: np.ndarray, modality: str = "optical") -> Dict[str, float]:
+        """Route input array to the modality-specific head sharing the quantized backbone."""
+        mod = modality.lower()
+        if mod == "optical":
+            tensor = preprocess_image(pixels)
+            with torch.no_grad():
+                logits, _ = self.model.forward_optical(tensor)
+                probs = torch.softmax(logits, dim=-1).squeeze(0)
+            return {cls_name: float(probs[idx].item()) for idx, cls_name in enumerate(CLASSES)}
+        elif mod == "multispectral":
+            tensor = preprocess_multispectral(pixels)
+            with torch.no_grad():
+                logits = self.model.forward_multispectral(tensor)
+                probs = torch.softmax(logits, dim=-1).squeeze(0)
+            return {cls_name: float(probs[idx].item()) for idx, cls_name in enumerate(self.ms_classes)}
+        elif mod == "sar":
+            self.model.forward_sar(torch.zeros((1, 2, 64, 64), dtype=torch.float32))
+            raise NotImplementedError("SAR head is not implemented.")
+        else:
+            raise ValueError(f"Unsupported modality '{modality}'. Expected 'optical', 'multispectral', or 'sar'.")
+
+    def score_for_registry(
+        self,
+        pixels: np.ndarray,
+        registry: "ScenarioRegistry",
+        modality: str = "optical",
+    ) -> Tuple[float, float, str, Dict[str, float]]:
+        """Score image via modality router and aggregate m_i and lambda_i via ScenarioRegistry."""
+        probs = self.route(pixels, modality=modality)
+        m_i, lambda_i, chosen = registry.compute_multilabel_utility_and_lambda(probs)
+        return m_i, lambda_i, chosen, probs
+
+    def benchmark_heads(self, tmp_dir: Path | str = "models") -> Dict[str, Any]:
+        """Measure serialized size and per-head median CPU inference latency."""
+        import tempfile
+
+        opt_sample = np.zeros((64, 64, 3), dtype=np.uint8)
+        ms_sample = np.zeros((64, 64, 13), dtype=np.float32)
+
+        opt_lat = []
+        ms_lat = []
+        for _ in range(30):
+            t0 = time.perf_counter()
+            _ = self.route(opt_sample, modality="optical")
+            opt_lat.append((time.perf_counter() - t0) * 1000.0)
+
+            t1 = time.perf_counter()
+            _ = self.route(ms_sample, modality="multispectral")
+            ms_lat.append((time.perf_counter() - t1) * 1000.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            ckpt = Path(td) / "multimodal_shared.pt"
+            torch.save(self.model, ckpt)
+            total_bytes = ckpt.stat().st_size
+
+        return {
+            "quantized_int8": self.use_int8,
+            "shared_model_bytes": total_bytes,
+            "shared_model_mb": round(total_bytes / (1024 * 1024), 4),
+            "heads": {
+                "optical": {
+                    "implemented": True,
+                    "input_channels": 3,
+                    "median_latency_ms": round(float(np.median(opt_lat)), 3),
+                },
+                "multispectral": {
+                    "implemented": True,
+                    "input_channels": 13,
+                    "median_latency_ms": round(float(np.median(ms_lat)), 3),
+                },
+                "sar": {
+                    "implemented": False,
+                    "error": "NotImplementedError",
+                },
+            },
+        }
+
 
 def compute_base_score(quality_q: float, model_usefulness_m: float, change_c: float) -> float:
     """Compute base score B_i = q_i * m_i * c_i per Section 4 of brief.
