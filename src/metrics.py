@@ -62,6 +62,8 @@ class EvaluationMetrics:
     images_dropped_dedup: int = 0
     images_evicted_storage: int = 0
     images_pruned_expiry: int = 0
+    images_pruned_covered_area: int = 0
+    images_pruned_expiry_uncovered: int = 0
     scheduling_cpu_time_ms: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
@@ -92,6 +94,8 @@ class EvaluationMetrics:
             "drops_dedup": self.images_dropped_dedup,
             "evicted_storage": self.images_evicted_storage,
             "pruned_expiry": self.images_pruned_expiry,
+            "pruned_covered_area": self.images_pruned_covered_area,
+            "pruned_expiry_uncovered": self.images_pruned_expiry_uncovered,
             "sched_cpu_ms": round(self.scheduling_cpu_time_ms, 3),
         }
 
@@ -111,6 +115,8 @@ def calculate_metrics(
     images_dropped_dedup: int = 0,
     images_evicted_storage: int = 0,
     images_pruned_expiry: int = 0,
+    images_pruned_covered_area: int = 0,
+    images_pruned_expiry_uncovered: int = 0,
     scheduling_cpu_times_ms: Optional[List[float]] = None,
 ) -> EvaluationMetrics:
     """Compute all evaluation metrics across a completed mission simulation.
@@ -242,5 +248,7 @@ def calculate_metrics(
         images_dropped_dedup=images_dropped_dedup,
         images_evicted_storage=images_evicted_storage,
         images_pruned_expiry=images_pruned_expiry,
+        images_pruned_covered_area=images_pruned_covered_area,
+        images_pruned_expiry_uncovered=images_pruned_expiry_uncovered,
         scheduling_cpu_time_ms=mean_sched_cpu,
     )

@@ -87,6 +87,19 @@ SCENARIO_FAMILIES: Dict[str, ScenarioDefinition] = {
             "ra_halo.risk_mode": "stochastic",
         },
     ),
+    "storage_eviction_stress": ScenarioDefinition(
+        scenario_id="storage_eviction_stress",
+        name="Storage Eviction Stress (30 MB + Intermittent Link)",
+        description="Constrained 30 MB buffer (< 59.7 MB nominal min peak) with intermittent downlink to force buffer eviction across RA-HALO and baselines.",
+        config_overrides={
+            "satellite.storage_capacity_mb": 30.0,
+            "contact_model.mode": "stochastic",
+            "contact_model.default_pass_reliability": 0.75,
+            "contact_model.default_tx_success_rate": 0.85,
+            "contact_model.interruption_probability": 0.15,
+            "ra_halo.risk_mode": "stochastic",
+        },
+    ),
 }
 
 

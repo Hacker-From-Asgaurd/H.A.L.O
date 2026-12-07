@@ -198,6 +198,8 @@ class SimulationRunner:
         drops_dedup = 0
         evicted_storage = 0
         pruned_expiry = 0
+        pruned_covered_area = 0
+        pruned_expiry_uncovered = 0
         sched_cpu_times: List[float] = []
 
         total_valid_stream_images = sum(
@@ -338,6 +340,8 @@ class SimulationRunner:
                 if enable_expiry:
                     pruned_now = queue.prune_expired(event_time, next_pass_time_sec=event_time, enable_expiry=True)
                     pruned_expiry += len(pruned_now)
+                    pruned_covered_area += sum(1 for it in pruned_now if it.is_covered)
+                    pruned_expiry_uncovered += sum(1 for it in pruned_now if not it.is_covered)
 
                 # Stage 7: Scheduler selection
                 if self.contact_model.cm_cfg.mode == "stochastic":
@@ -474,6 +478,8 @@ class SimulationRunner:
                 if enable_expiry:
                     pruned_later = queue.prune_expired(event_time, t_next, enable_expiry=True)
                     pruned_expiry += len(pruned_later)
+                    pruned_covered_area += sum(1 for it in pruned_later if it.is_covered)
+                    pruned_expiry_uncovered += sum(1 for it in pruned_later if not it.is_covered)
 
             storage_ts.append(event_time)
             storage_bytes.append(queue.total_bytes)
@@ -494,6 +500,8 @@ class SimulationRunner:
             images_dropped_dedup=drops_dedup,
             images_evicted_storage=evicted_storage,
             images_pruned_expiry=pruned_expiry,
+            images_pruned_covered_area=pruned_covered_area,
+            images_pruned_expiry_uncovered=pruned_expiry_uncovered,
             scheduling_cpu_times_ms=sched_cpu_times,
         )
 
