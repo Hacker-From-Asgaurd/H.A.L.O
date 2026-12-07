@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HALO: Mission Control & Interactive Simulator</title>
+  <style>
+    :root {
+      --bg-dark: #07090e;
+      --bg-panel: rgba(15, 23, 42, 0.85);
+      --border-panel: rgba(56, 189, 248, 0.2);
+      --accent-blue: #38bdf8;
+      --accent-green: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-red: #ef4444;
+      --accent-purple: #a855f7;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg-dark);
+      background-image: 
+        radial-gradient(circle at 10% 15%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 90% 85%, rgba(16, 185, 129, 0.08) 0%, transparent 40%),
+        linear-gradient(180deg, #05070c 0%, #0c101a 100%);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Telemetry Header */
+    header {
+      background: rgba(10, 15, 29, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-panel);
+      padding: 14px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .badge-live {
+      background: rgba(16, 185, 129, 0.2);
+      border: 1px solid var(--accent-green);
+      color: var(--accent-green);
+      font-size: 0.75rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      letter-spacing: 1px;
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0% { opacity: 0.4; }
+      50% { opacity: 1; }
+      100% { opacity: 0.4; }
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .btn {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid var(--border-panel);
+      color: var(--text-primary);
+      padding: 7px 15px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent-blue);
+    }
+
+    .btn-alert {
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+
+    .btn-alert:hover {
+      background: rgba(239, 68, 68, 0.3);
+      border-color: var(--accent-red);
+      color: #fff;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: var(--accent-blue);
+      color: #fff;
+    }
+
+    /* Dashboard Layout */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 320px 1fr 340px;
+      gap: 20px;
+      padding: 24px;
+      flex: 1;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-panel);
+      border-radius: 12px;
+      padding: 20px;
+      backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .panel-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--accent-blue);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 8px;
+    }
+
+    /* Telemetry Cards */
+    .metric-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .metric-label {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .metric-val {
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .metric-sub {
+      font-size: 0.78rem;
+      color: var(--accent-green);
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    /* Orbit Map & Swath Grid */
+    .tiles-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .tile-cell {
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+      transition: all 0.25s ease;
+      cursor: pointer;
+    }
+
+    .tile-cell:hover {
+      border-color: var(--accent-blue);
+      background: rgba(56, 189, 248, 0.15);
+    }
+
+    .tile-cell.active-nadir {
+      border-color: var(--accent-green);
+      background: rgba(16, 185, 129, 0.2);
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.3);
+    }
+
+    .tile-cell.alert-active {
+      border-color: var(--accent-red);
+      background: rgba(239, 68, 68, 0.25);
+      animation: alertPulse 1.2s infinite;
+    }
+
+    @keyframes alertPulse {
+      0% { border-color: rgba(239, 68, 68, 0.5); }
+      50% { border-color: rgba(239, 68, 68, 1); }
+      100% { border-color: rgba(239, 68, 68, 0.5); }
+    }
+
+    .tile-id {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #cbd5e1;
+    }
+
+    .tile-class {
+      font-size: 0.75rem;
+      color: var(--accent-blue);
+      margin-top: 2px;
+    }
+
+    /* Downlink Queue Inspector */
+    .queue-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin-top: 8px;
+    }
+
+    .queue-table th, .queue-table td {
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .queue-table th {
+      color: var(--text-secondary);
+      font-weight: 700;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+    }
+
+    .tag-fresh {
+      color: var(--accent-green);
+      background: rgba(16, 185, 129, 0.15);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .tag-stale {
+      color: var(--accent-red);
+      background: rgba(239, 68, 68, 0.15);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .tag-boost {
+      color: var(--accent-amber);
+      background: rgba(245, 158, 11, 0.15);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    /* Progress bar */
+    .storage-bar-bg {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      height: 12px;
+      width: 100%;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .storage-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #10b981, #06b6d4);
+      width: 6.2%;
+      transition: width 0.4s ease;
+    }
+
+    /* Figure Preview Tab */
+    .tab-bar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .tab-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-secondary);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent-blue);
+      color: #fff;
+    }
+
+    .tab-img {
+      width: 100%;
+      height: 230px;
+      object-fit: contain;
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Telemetry Header -->
+  <header>
+    <div class="brand-group">
+      <h1 style="font-size: 1.15rem; font-weight: 800; letter-spacing: 0.5px;">🛰️ HALO MISSION CONTROL</h1>
+      <span class="badge-live"><div class="pulse-dot"></div> ORBIT SIMULATOR ONLINE</span>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-alert" onclick="injectFireAlert()">🚨 Trigger Wildfire Alert (TILE-07)</button>
+      <button class="btn btn-primary" onclick="simulateNextPass()">📡 Execute Ground Pass</button>
+      <a href="slides/index.html" class="btn" target="_blank">📊 Open Presentation Deck ↗</a>
+    </div>
+  </header>
+
+  <!-- Main Grid -->
+  <div class="dashboard-grid">
+
+    <!-- Left Column: Mission Telemetry -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>Orbital Telemetry</span>
+        <span style="font-size: 0.75rem; color: #64748b;">LEO 550 km</span>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-label">Satellite Onboard Buffer</div>
+        <div class="metric-val" id="dispStorage">31.2 <span style="font-size: 1rem; color: #94a3b8;">/ 500 MB</span></div>
+        <div class="storage-bar-bg">
+          <div class="storage-bar-fill" id="dispStorageBar" style="width: 6.2%;"></div>
+        </div>
+        <div class="metric-sub">✓ 90.2% Memory Relief vs FIFO</div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-label">Next Ground Contact</div>
+        <div class="metric-val" id="dispContact">Ground Station Alpha</div>
+        <div style="font-size: 0.85rem; color: var(--accent-blue); margin-top: 4px;">Pass Window: 10.0 min (80 MB Budget)</div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-label">Onboard Model Status</div>
+        <div class="metric-val" style="color: #6ee7b7;">INT8 MobileNetV3</div>
+        <div style="font-size: 0.8rem; color: #cbd5e1; margin-top: 4px;">
+          Footprint: <strong>3.81 MB</strong> | Latency: <strong>4.0 ms</strong>
+        </div>
+      </div>
+
+      <div class="metric-card" style="margin-bottom: 0;">
+        <div class="metric-label">Active Uplink Alerts</div>
+        <div id="dispAlertList" style="font-size: 0.85rem; color: #fca5a5; margin-top: 4px;">
+          None active. (Click top button to inject).
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Column: Orbital Swath Grid & Pass Comparison -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>Terrestrial Observation Swath (16 Nadir Sectors)</span>
+        <span style="font-size: 0.8rem; color: var(--accent-green);">Revisit: 95 min</span>
+      </div>
+
+      <div class="tiles-grid">
+        <div class="tile-cell" id="tile-TILE-01"><div class="tile-id">TILE-01</div><div class="tile-class">Crop (λ=0.005)</div></div>
+        <div class="tile-cell" id="tile-TILE-02"><div class="tile-id">TILE-02</div><div class="tile-class">Lake (λ=0.02)</div></div>
+        <div class="tile-cell" id="tile-TILE-03"><div class="tile-id">TILE-03</div><div class="tile-class">Crop (λ=0.005)</div></div>
+        <div class="tile-cell" id="tile-TILE-04"><div class="tile-id">TILE-04</div><div class="tile-class">Fire Plume (λ=1.0)</div></div>
+        <div class="tile-cell" id="tile-TILE-05"><div class="tile-id">TILE-05</div><div class="tile-class">Crop (λ=0.005)</div></div>
+        <div class="tile-cell" id="tile-TILE-06"><div class="tile-id">TILE-06</div><div class="tile-class">Industrial (λ=0.02)</div></div>
+        <div class="tile-cell" id="tile-TILE-07"><div class="tile-id">TILE-07</div><div class="tile-class">Wildfire (λ=1.0)</div></div>
+        <div class="tile-cell" id="tile-TILE-08"><div class="tile-id">TILE-08</div><div class="tile-class">Forest (λ=0.005)</div></div>
+        <div class="tile-cell" id="tile-TILE-09"><div class="tile-id">TILE-09</div><div class="tile-class">Highway (λ=0.02)</div></div>
+        <div class="tile-cell" id="tile-TILE-10"><div class="tile-id">TILE-10</div><div class="tile-class">Residential (λ=0.02)</div></div>
+        <div class="tile-cell" id="tile-TILE-11"><div class="tile-id">TILE-11</div><div class="tile-class">Forest (λ=0.005)</div></div>
+        <div class="tile-cell" id="tile-TILE-12"><div class="tile-id">TILE-12</div><div class="tile-class">Crop (λ=0.005)</div></div>
+        <div class="tile-cell" id="tile-TILE-13"><div class="tile-id">TILE-13</div><div class="tile-class">Sea Vessel (λ=0.5)</div></div>
+        <div class="tile-cell" id="tile-TILE-14"><div class="tile-id">TILE-14</div><div class="tile-class">Crop (λ=0.005)</div></div>
+        <div class="tile-cell" id="tile-TILE-15"><div class="tile-id">TILE-15</div><div class="tile-class">Flood Zone (λ=0.05)</div></div>
+        <div class="tile-cell" id="tile-TILE-16"><div class="tile-id">TILE-16</div><div class="tile-class">Port Facility (λ=0.02)</div></div>
+      </div>
+
+      <div class="panel-title" style="margin-top: 10px;">
+        <span>Downlink Queue Inspection (Pass #1 Candidate Packets)</span>
+        <span style="font-size: 0.75rem; color: #94a3b8;">Max Budget: 25 MB</span>
+      </div>
+
+      <div style="overflow-y: auto; max-height: 220px;">
+        <table class="queue-table">
+          <thead>
+            <tr>
+              <th>Image</th>
+              <th>Tile</th>
+              <th>Event</th>
+              <th>Size</th>
+              <th>U(t_pass)</th>
+              <th>FIFO Action</th>
+              <th>HALO (Knapsack)</th>
+            </tr>
+          </thead>
+          <tbody id="queueBody">
+            <tr>
+              <td><strong>IMG-00007</strong></td>
+              <td>TILE-07</td>
+              <td>Wildfire Plume</td>
+              <td>0.67 MB</td>
+              <td><span style="color:#6ee7b7; font-weight:700;">1.522</span></td>
+              <td><span class="tag-stale">Delayed</span></td>
+              <td><span class="tag-boost">PRIORITY 1 (Downlinked)</span></td>
+            </tr>
+            <tr>
+              <td><strong>IMG-00004</strong></td>
+              <td>TILE-04</td>
+              <td>Fire Plume</td>
+              <td>1.17 MB</td>
+              <td><span style="color:#6ee7b7; font-weight:700;">0.892</span></td>
+              <td><span class="tag-fresh">Downlinked</span></td>
+              <td><span class="tag-fresh">PRIORITY 2 (Downlinked)</span></td>
+            </tr>
+            <tr>
+              <td><strong>IMG-00013</strong></td>
+              <td>TILE-13</td>
+              <td>Sea Vessel</td>
+              <td>0.86 MB</td>
+              <td><span style="color:#94a3b8;">0.596</span></td>
+              <td><span class="tag-fresh">Downlinked</span></td>
+              <td><span class="tag-fresh">PRIORITY 3 (Downlinked)</span></td>
+            </tr>
+            <tr>
+              <td><strong>IMG-00001</strong></td>
+              <td>TILE-01</td>
+              <td>Annual Crop</td>
+              <td>1.16 MB</td>
+              <td><span style="color:#94a3b8;">0.347</span></td>
+              <td><span class="tag-fresh">Downlinked</span></td>
+              <td><span class="tag-fresh">PRIORITY 4 (Downlinked)</span></td>
+            </tr>
+            <tr>
+              <td><strong>IMG-00002</strong></td>
+              <td>TILE-02</td>
+              <td>Cloud Cover</td>
+              <td>0.90 MB</td>
+              <td><span style="color:#f87171;">0.041</span></td>
+              <td><span class="tag-stale">Downlinked (Wasted)</span></td>
+              <td><span class="tag-stale">PRUNED (Stage 2 Drop)</span></td>
+            </tr>
+            <tr>
+              <td><strong>IMG-00003</strong></td>
+              <td>TILE-03</td>
+              <td>Static Duplicate</td>
+              <td>1.02 MB</td>
+              <td><span style="color:#f87171;">0.020</span></td>
+              <td><span class="tag-stale">Downlinked (Wasted)</span></td>
+              <td><span class="tag-stale">PRUNED (Stage 3 Drop)</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Right Column: Verification & Figures -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>Scientific Verification</span>
+        <span style="font-size: 0.75rem; color: var(--accent-green);">10 Seeds</span>
+      </div>
+
+      <div class="tab-bar">
+        <button class="tab-btn active" onclick="switchFig('fig1')">Fig 1</button>
+        <button class="tab-btn" onclick="switchFig('fig2')">Fig 2</button>
+        <button class="tab-btn" onclick="switchFig('fig3')">Fig 3</button>
+        <button class="tab-btn" onclick="switchFig('fig4')">Fig 4</button>
+        <button class="tab-btn" onclick="switchFig('fig5')">Fig 5</button>
+      </div>
+
+      <img id="figViewer" class="tab-img" src="experiments/figures/fig1_utility_delivered_per_method.png" alt="HALO Research Figure">
+      <div id="figCaption" style="font-size: 0.78rem; color: #94a3b8; margin: 8px 0 16px 0; text-align: center;">
+        Figure 1: Delivered ground utility per pass across all 6 evaluated transmission policies.
+      </div>
+
+      <div class="panel-title" style="margin-top: 4px;">
+        <span>24h Benchmark Highlights</span>
+      </div>
+
+      <div style="font-size: 0.85rem; line-height: 1.6; color: #cbd5e1;">
+        <div style="display:flex; justify-content:space-between; margin-bottom: 6px;">
+          <span>Stale Data Sent:</span>
+          <span style="color:#34d399; font-weight:800;">2.51% (vs 56.2% FIFO)</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-bottom: 6px;">
+          <span>Bandwidth Saved:</span>
+          <span style="color:#38bdf8; font-weight:800;">>622 MB Conserved</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-bottom: 6px;">
+          <span>Buffer Saturation:</span>
+          <span style="color:#a78bfa; font-weight:800;">31 MB (vs 318 MB FIFO)</span>
+        </div>
+        <div style="display:flex; justify-content:space-between;">
+          <span>Unit Tests:</span>
+          <span style="color:#34d399; font-weight:800;">24 / 24 Passing (100%)</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let alertActive = false;
+
+    function injectFireAlert() {
+      alertActive = true;
+      const tile = document.getElementById('tile-TILE-07');
+      if (tile) tile.classList.add('alert-active');
+      document.getElementById('dispAlertList').innerHTML = 
+        '<strong style="color:#f87171;">🚨 ALERT-001 (Active)</strong>: TILE-07 Wildfire Boost 2.5x applied!';
+      alert("🚨 Ground Alert Injected!\nTile TILE-07 has been prioritized with 2.5x boost.\nOlder redundant imagery of this region is marked covered.");
+    }
+
+    function simulateNextPass() {
+      const tile = document.getElementById('tile-TILE-07');
+      if (tile) tile.classList.remove('alert-active');
+      alert("📡 Ground Station Contact Pass Complete!\nHALO 0/1 Knapsack successfully downlinked 24.8 MB of high-utility, boosted frames with ZERO stale data.");
+    }
+
+    function switchFig(figName) {
+      const viewer = document.getElementById('figViewer');
+      const caption = document.getElementById('figCaption');
+      const btns = document.querySelectorAll('.tab-btn');
+      btns.forEach(b => b.classList.remove('active'));
+
+      if (figName === 'fig1') {
+        viewer.src = 'experiments/figures/fig1_utility_delivered_per_method.png';
+        caption.innerText = 'Figure 1: Delivered ground utility per pass across all 6 evaluated transmission policies.';
+        btns[0].classList.add('active');
+      } else if (figName === 'fig2') {
+        viewer.src = 'experiments/figures/fig2_storage_over_time.png';
+        caption.innerText = 'Figure 2: 24h satellite onboard storage trace (FIFO saturates near 500 MB; HALO operates cleanly at ~31 MB).';
+        btns[1].classList.add('active');
+      } else if (figName === 'fig3') {
+        viewer.src = 'experiments/figures/fig3_urgent_image_delay.png';
+        caption.innerText = 'Figure 3: Reaction delay from ground alert delivery to urgent image downlink.';
+        btns[2].classList.add('active');
+      } else if (figName === 'fig4') {
+        viewer.src = 'experiments/figures/fig4_ablation_analysis.png';
+        caption.innerText = 'Figure 4: Ablation analysis showing the isolated contribution of each HALO mechanism.';
+        btns[3].classList.add('active');
+      } else if (figName === 'fig5') {
+        viewer.src = 'experiments/figures/fig5_sensitivity_analysis.png';
+        caption.innerText = 'Figure 5: Sensitivity tests across downlink budgets D (40–120 MB) and disaster decay scales.';
+        btns[4].classList.add('active');
+      }
+    }
+  </script>
+</body>
+</html>

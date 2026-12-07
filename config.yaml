@@ -68,11 +68,15 @@ duplicate_filter:
   max_duplicate_similarity: 0.88
 
 model:
-  architecture: "mobilenet_v2"
+  architecture: "mobilenet_v3_small"
   num_classes: 10
   int8_quantization: true
-  model_path: "models/halo_mobilenet_v2_int8.pt"
-  full_precision_path: "models/halo_mobilenet_v2_fp32.pt"
+  model_path: "models/halo_mobilenet_v3_int8.pt"
+  full_precision_path: "models/halo_mobilenet_v3_fp32.pt"
+  input_size: [3, 64, 64]
+  mean: [0.485, 0.456, 0.406]
+  std: [0.229, 0.224, 0.225]
+  device: "cpu"
   # Usefulness mapping m_k per scene class (0.0 to 1.0)
   class_usefulness:
     fire: 1.00
@@ -142,3 +146,82 @@ experiments:
   seed_list: [42, 101, 202, 303, 404, 505, 606, 707, 808, 909]
   results_dir: "experiments/results"
   figures_dir: "experiments/figures"
+
+contact_model:
+  # Contact opportunity channel uncertainty model ('deterministic' or 'stochastic')
+  mode: "deterministic"
+  default_pass_reliability: 0.90     # P(ground station acquires and tracks satellite)
+  default_tx_success_rate: 0.95      # P(packet completion without atmospheric loss)
+  min_pass_duration_sec: 100.0       # Minimum usable pass duration in lock-loss
+  rain_fade_attenuation_range: [0.70, 1.00] # Weather attenuation factor on transmission rate
+  interruption_probability: 0.05     # P(pass interrupted early by loss of tracking)
+
+ra_halo:
+  # Risk-Aware, Freshness-Aware Satellite Data Scheduling extension
+  enabled: false
+  risk_mode: "deterministic"         # 'deterministic' or 'stochastic'
+  opportunity_cost_weight: 1.0       # Deferral opportunity cost multiplier (gamma)
+  storage_pressure_threshold: 0.75   # Fraction of storage capacity when risk factor activates
+  storage_risk_gamma: 2.0            # Exponent on storage pressure risk
+  link_confidence_level: 0.90        # Minimum confidence threshold
+  min_utility_threshold: 0.08        # Expiry cutoff theta
+  online_reschedule_trigger_pressure: 0.85 # Storage pressure threshold to trigger incremental reschedule
+
+scenario_registry:
+  # Modular multi-scenario scorer registry.
+  # NOTE: half_life_hours values below are legacy-equivalent design assumptions
+  # computed as T_1/2 = ln(2) / lambda from `decay_rates.get_decay_rate(name)` above,
+  # NOT sourced mission requirements.
+  prob_threshold: 0.50
+  scenarios:
+    - name: "fire_or_smoke"
+      modality: "optical"
+      task: "detection"
+      weight_w_k: 1.00
+      half_life_hours: 0.69314718  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/1.0)
+    - name: "flood"
+      modality: "optical"
+      task: "segmentation"
+      weight_w_k: 0.90
+      half_life_hours: 13.86294361  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.05)
+    - name: "ship_or_vehicle"
+      modality: "optical"
+      task: "detection"
+      weight_w_k: 0.85
+      half_life_hours: 1.38629436  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.5)
+    - name: "highway"
+      modality: "optical"
+      task: "classification"
+      weight_w_k: 0.70
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02)
+    - name: "industrial"
+      modality: "optical"
+      task: "classification"
+      weight_w_k: 0.65
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02)
+    - name: "residential"
+      modality: "optical"
+      task: "classification"
+      weight_w_k: 0.50
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02)
+    - name: "forest"
+      modality: "multispectral"
+      task: "classification"
+      weight_w_k: 0.45
+      half_life_hours: 138.62943611  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.005)
+    - name: "annual_crop"
+      modality: "multispectral"
+      task: "classification"
+      weight_w_k: 0.35
+      half_life_hours: 138.62943611  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.005)
+    - name: "sea_lake"
+      modality: "multispectral"
+      task: "classification"
+      weight_w_k: 0.35
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02 default)
+    - name: "cloudy_or_blank"
+      modality: "optical"
+      task: "classification"
+      weight_w_k: 0.05
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02 default)
+

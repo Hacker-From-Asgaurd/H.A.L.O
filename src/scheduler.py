@@ -112,6 +112,84 @@ def knapsack_schedule(
     return selected, total_bytes, total_score
 
 
+def exact_reference_knapsack(
+    candidates: List[UtilityQueueItem],
+    downlink_budget_bytes: int,
+) -> Tuple[List[UtilityQueueItem], int, float]:
+    """Exact branch-and-bound 0/1 knapsack reference solver for toy/verification instances.
+
+    Guarantees the mathematically optimal selection without any weight discretization error.
+
+    Args:
+        candidates: List of available UtilityQueueItem candidates.
+        downlink_budget_bytes: Exact byte budget D.
+
+    Returns:
+        Tuple of (selected_items, total_bytes_used, total_score_achieved).
+    """
+    if not candidates or downlink_budget_bytes <= 0:
+        return [], 0, 0.0
+
+    valid_candidates = [it for it in candidates if 0 < it.size_bytes <= downlink_budget_bytes]
+    if not valid_candidates:
+        return [], 0, 0.0
+
+    # Sort descending by score per byte for effective branch-and-bound pruning
+    items = sorted(
+        valid_candidates,
+        key=lambda it: (it.current_score / it.size_bytes if it.size_bytes > 0 else 0, it.current_score),
+        reverse=True,
+    )
+    n = len(items)
+
+    best_score = [0.0]
+    best_selection = [[]]
+
+    def upper_bound(idx: int, rem_capacity: int, curr_score: float) -> float:
+        bound = curr_score
+        w = rem_capacity
+        for i in range(idx, n):
+            if items[i].size_bytes <= w:
+                w -= items[i].size_bytes
+                bound += items[i].current_score
+            else:
+                bound += items[i].current_score * (w / float(items[i].size_bytes))
+                break
+        return bound
+
+    def search(idx: int, rem_capacity: int, curr_score: float, curr_selection: List[int]) -> None:
+        if curr_score > best_score[0]:
+            best_score[0] = curr_score
+            best_selection[0] = list(curr_selection)
+
+        if idx >= n or rem_capacity <= 0:
+            return
+
+        if upper_bound(idx, rem_capacity, curr_score) <= best_score[0] + 1e-9:
+            return
+
+        # Branch 1: Include item if it fits
+        item_wt = items[idx].size_bytes
+        if item_wt <= rem_capacity:
+            curr_selection.append(idx)
+            search(idx + 1, rem_capacity - item_wt, curr_score + items[idx].current_score, curr_selection)
+            curr_selection.pop()
+
+        # Branch 2: Exclude item
+        search(idx + 1, rem_capacity, curr_score, curr_selection)
+
+    search(0, downlink_budget_bytes, 0.0, [])
+
+    chosen_items = [items[i] for i in best_selection[0]]
+    total_bytes = sum(it.size_bytes for it in chosen_items)
+    return chosen_items, total_bytes, round(best_score[0], 6)
+
+
 def math_ceil(numerator: int, denominator: int) -> int:
     """Helper for integer ceiling division."""
     return (numerator + denominator - 1) // denominator
+
+
+reference_exact_solver = exact_reference_knapsack
+
+

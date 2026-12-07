@@ -1,7 +1,8 @@
 """Onboard duplicate detection and scene change computation.
 
 Implements Stage 3 of the onboard pipeline:
-Compares a newly captured image against the last kept image of the same geographic tile.
+Compares a newly captured image against the last kept image of the same geographic tile
+using a fast scaled Mean Absolute Error (MAE) pixel-difference metric.
 Drops near-duplicates where change c_i < min_change_threshold.
 Supplies change score c_i in [0, 1] for base score formula B_i = q_i * m_i * c_i.
 """
@@ -13,7 +14,6 @@ from typing import Dict, Optional, Tuple
 
 import cv2
 import numpy as np
-from skimage.metrics import structural_similarity as ssim
 
 from src.config import DuplicateFilterConfig, load_config
 
@@ -23,7 +23,7 @@ class DuplicateCheckResult:
     """Outcome of duplicate comparison."""
     is_duplicate: bool
     change_score: float  # c_i in [0, 1]
-    similarity: float  # Structural similarity or histogram correlation
+    similarity: float  # 1.0 - raw_change (MAE-based similarity proxy in [0, 1])
     reason: str
 
 
@@ -67,14 +67,14 @@ class DuplicateFilter:
 
         prev_pixels = self.last_kept_per_tile[tile_id]
 
-        # Convert to grayscale for structural similarity calculation
+        # Convert to grayscale for MAE-based change calculation
         gray_curr = cv2.cvtColor(current_pixels, cv2.COLOR_RGB2GRAY)
         gray_prev = cv2.cvtColor(prev_pixels, cv2.COLOR_RGB2GRAY)
 
-        # Vectorized structural difference for high-speed simulation throughput
+        # Vectorized MAE difference for high-speed simulation throughput
         diff = cv2.absdiff(gray_curr, gray_prev)
         mae = float(np.mean(diff)) / 255.0
-        # Scaled change metric: 0 for identical, ~0.15 for minor noise, 0.4+ for events/novelty
+        # Scaled MAE change metric: 0 for identical, ~0.15 for minor noise, 0.4+ for events/novelty
         raw_change = float(np.clip(mae * 4.0, 0.0, 1.0))
         sim_val = 1.0 - raw_change
 

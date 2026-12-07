@@ -15,6 +15,9 @@ env/
 venv/
 ENV/
 
+# Local downloaded datasets (e.g. EuroSAT RGB/MS)
+data/
+
 # OS and IDE files
 .DS_Store
 Thumbs.db

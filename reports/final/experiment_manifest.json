@@ -1,0 +1,90 @@
+{
+  "manifest_version": "1.0.0",
+  "project": "HALO -> Research-Ready RA-HALO",
+  "date_generated": "2026-10-24T03:30:00Z",
+  "git": {
+    "branch": "research/ra-halo",
+    "base_commit": "1cb17684618e7e3135c3c0ca62dfb3c1023a85b9",
+    "dirty_status": true
+  },
+  "environment": {
+    "os": "Windows 11",
+    "python_version": "3.13.7",
+    "torch_version": "2.14.1+cpu",
+    "torchvision_version": "0.29.1+cpu",
+    "scipy_version": "1.17.1",
+    "matplotlib_version": "3.10.8",
+    "pandas_version": "3.0.2",
+    "numpy_version": "2.4.4"
+  },
+  "models": [
+    {
+      "architecture": "mobilenet_v3_small",
+      "quantization": "dynamic_int8",
+      "path": "models/halo_mobilenet_v3_int8.pt",
+      "size_mb": 3.81,
+      "sha256": "B99C2735E48CD371E0E0042F953407DCCEF21127A4E3C819A5C73F8C23CE4056"
+    },
+    {
+      "architecture": "mobilenet_v3_small",
+      "quantization": "fp32",
+      "path": "models/halo_mobilenet_v3_fp32.pt",
+      "size_mb": 15.24,
+      "sha256": "0DF6B42D11E660E73253D6E080447B84EB5C9BCC38C905A6515EB5A689D13203"
+    }
+  ],
+  "configuration": {
+    "path": "config.yaml",
+    "sha256": "620D8674E1D6FD16439731B20FD59D9335229CE7B2B0A6423F214F9E0F05AB82"
+  },
+  "evaluation_suite": {
+    "total_trials": 1480,
+    "scenario_count": 7,
+    "method_count": 12,
+    "seeds": [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61],
+    "toy_instances": 50,
+    "scaling_queue_sizes": [20, 50, 100, 250, 500, 1000]
+  },
+  "artifacts": {
+    "raw_data": [
+      "results/raw/phase5_raw_trials.csv"
+    ],
+    "processed_data": [
+      "results/processed/phase5_scenario_summary.csv",
+      "results/processed/phase5_paired_tests.csv",
+      "results/processed/toy_solver_comparison.csv",
+      "results/processed/runtime_scaling.csv"
+    ],
+    "figures": [
+      "results/figures/fig1_scenario_utility_comparison.png",
+      "results/figures/fig2_stale_data_tradeoff.png",
+      "results/figures/fig3_runtime_scaling.png",
+      "results/figures/fig4_toy_optimality_gap.png",
+      "results/figures/fig5_stochastic_intermittent_boxplots.png"
+    ],
+    "tables": [
+      "results/tables/phase5_main_results.md",
+      "results/tables/phase5_main_table.tex"
+    ],
+    "reports": [
+      "reports/initial_audit.md",
+      "reports/baseline_manifest.json",
+      "reports/phase2/benchmark_analysis.md",
+      "reports/phase3/ra_halo_design.md",
+      "reports/phase4/dataset_card.md",
+      "reports/phase4/simulation_assumptions.md",
+      "reports/phase4/leakage_checks.md",
+      "reports/phase4/scenario_manifest.json",
+      "reports/phase5/experiment_protocol.md",
+      "reports/phase5/results_analysis.md",
+      "reports/phase6/profiling_report.md",
+      "reports/final/technical_report.md",
+      "reports/final/novelty_assessment.md",
+      "reports/final/reproducibility_guide.md",
+      "reports/final/limitations.md"
+    ],
+    "paper": [
+      "paper/HALO_paper.md"
+    ]
+  }
+}

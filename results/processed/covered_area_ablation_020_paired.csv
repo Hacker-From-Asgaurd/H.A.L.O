@@ -1,0 +1,5 @@
+scenario_id,mean_diff,cohen_d,t_stat,p_value_t
+nominal,0.0,0.0,0.0,1.0
+intermittent_downlink,0.1776,0.638,2.853,0.010173187586675556
+adverse_space_weather,0.5835,1.988,8.893,3.3647853507897976e-08
+high_workload_burst,0.0902,0.636,2.846,0.010325600936359092
