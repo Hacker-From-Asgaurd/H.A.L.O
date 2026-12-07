@@ -13,7 +13,7 @@ Earth observation satellites face a fundamental physical bottleneck: optical sen
 
 In this paper, we present **HALO (Horizon-Aware Load Optimizer)** and its research extension **RA-HALO (Risk-Aware, Freshness-Aware Satellite Data Scheduling)**. HALO formalizes an onboard image management architecture combining time-decaying utility, delivery-time expiry pruning, bounded-wait aging, and dynamic 0/1 knapsack scheduling running atop a 3.81 MB INT8-quantized MobileNetV3-Small backbone. RA-HALO extends this framework to uncertain space environments by scheduling data based on *marginal expected opportunity value* ($\Delta V_i(t) = \mathbb{E}[V_{i,\text{now}}] - \gamma \mathbb{E}[V_{i,\text{defer}}]$) and survival-probability-guided buffer eviction.
 
-Evaluated across a comprehensive experimental suite comprising 7 operational scenario families, 12 scheduling methods/ablations, and 20 paired pseudorandom seeds ($N = 1,480$ full mission trials), RA-HALO demonstrates statistically significant superiority under stochastic channels. Under intermittent downlinks, RA-HALO Knapsack improves delivered ground utility by $+0.4019 \pm 0.3830$ per pass over HALO Knapsack ($t = 4.693, p = 0.000158$, Cohen's $d = 1.049$) while increasing disaster event recall from $38.41\%$ to **$50.09\%$**. Under severe atmospheric rain fade, RA-HALO achieves $+0.7551 \pm 0.2175$ higher utility per pass ($t = 15.524, p = 3.00 \times 10^{-12}$, Cohen's $d = 3.471$), **more than doubling** disaster event recall ($37.85\%$ vs $15.19\%$). On deterministic links, RA-HALO gracefully collapses to identical baseline performance. Benchmarked against a branch-and-bound ground-truth solver on 50 instances, the 0/1 knapsack solver achieves a mean optimality gap of only $0.42\% \pm 1.17\%$ with zero constraint violations.
+Evaluated across a simulated mission suite comprising 7 scenario profiles and 20 paired seeds ($N = 1,480$ trials), post-fix re-evaluation (`reports/phase7/rebaseline.md`, exploratory post-hoc protocol replacing earlier pre-fix `+0.4019` / $p = 0.000158$ figures measured under a collapsed classifier) shows that RA-HALO Knapsack improves over HALO Knapsack under severe atmospheric rain fade (`adverse_space_weather`: $+0.3878$ utility/pass at `covered_area_base_score=0.05`, $+0.5835$ at `0.20`), whereas the intermittent-downlink difference ($+0.1616$ at `0.05`) does not survive Holm-Bonferroni correction, `nominal` / `storage_pressure_high` / `storage_pressure_low` produce identical non-independent HALO outputs, and survival-guided buffer eviction is unexercised at `500 MB` (`ra_halo_no_risk_eviction` equals `ra_halo_greedy` in all non-timing metrics). On deterministic links without congestion, RA-HALO Knapsack matches HALO Knapsack (`0.0000` difference). Benchmarked against a branch-and-bound ground-truth solver on 50 instances, the 0/1 knapsack solver achieves a mean optimality gap of $0.42\% \pm 1.17\%$ with zero constraint violations.
 
 ---
 
@@ -30,7 +30,7 @@ Prior onboard intelligence architectures prioritize images primarily by static s
 ### Research Contributions
 This paper establishes the following contributions:
 1. **The HALO Architecture**: A lightweight onboard image management system uniting image quality screening, scene-change detection, quantized MobileNetV3-Small classification, delivery-time expiry pruning, and bounded-wait aging.
-2. **The RA-HALO Extension**: A risk-aware scheduling formulation that evaluates candidate images by their *marginal opportunity value* ($\Delta V_i(t)$)—measuring the expected utility difference between transmitting immediately versus deferring to an uncertain future contact—coupled with survival-guided storage buffer eviction.
+2. **The RA-HALO Extension**: A risk-aware scheduling formulation that evaluates candidate images by their *marginal opportunity value* ($\Delta V_i(t)$)—measuring the expected utility difference between transmitting immediately versus deferring to an uncertain future contact—paired with a designed survival-guided storage eviction heuristic (unexercised at the benchmark's `500 MB` capacity, where `ra_halo_no_risk_eviction` equals `ra_halo_greedy`).
 3. **Exact Solver Validation**: Formulation and execution of a branch-and-bound reference solver on 50 synthetic scheduling instances, bounding the optimality gap of integer dynamic programming knapsack to $0.42\%$.
 4. **Controlled Multi-Scenario Empirical Evaluation**: An audit over 1,480 paired mission simulations across 7 scenario families and 20 independent seeds, providing paired statistical tests ($t$-tests, Wilcoxon signed-rank tests, Cohen's $d$, Holm-Bonferroni corrections) and an honest characterization of Age of Information trade-offs.
 
@@ -136,10 +136,10 @@ $$\text{Priority}_i = \left(0.70 \cdot \Delta V_i + 0.30 \cdot \mathbb{E}[V_i(t_
 The discrete 0/1 knapsack problem solves:
 $$\max \sum_{i \in \mathcal{Q}} \text{Priority}_i \cdot x_i \quad \text{subject to} \quad \sum_{i \in \mathcal{Q}} s_i \cdot x_i \le D_{\text{pass}}, \quad x_i \in \{0, 1\}$$
 
-### 5.4 Risk-Aware Storage Eviction
-When incoming frame $i_{\text{new}}$ exceeds storage capacity $C$, RA-HALO evaluates future survival probability:
-$$\psi_i = \mathbb{E}[V_i(t_{\text{next}})] \cdot \left(1 - \mathbf{1}[U_i(t_{\text{next}}) < \theta]\right)$$
-Images with zero future survival probability ($\psi_i = 0$) are evicted first, preserving frames that retain long-term mission value.
+### 5.4 Risk-Aware Storage Eviction (Design Hypothesis)
+When incoming frame $i_{\text{new}}$ exceeds storage capacity $C$, `risk_aware_evict()` sorts stored items in ascending eviction order using `(0 if is_expired else 1, E[V_i(t_next)] / size_bytes, -size_bytes)`, evicting already-expired frames first and then frames with zero expected survival value at $t_{\text{next}}$.
+
+> **Empirical Status Note**: At the benchmark's nominal `500 MB` capacity, upstream pruning keeps peak queue size near `62.7 MB` (`evicted_storage = 0`), so **`ra_halo_no_risk_eviction` equals `ra_halo_greedy` in all non-timing metrics** and survival eviction is not empirically demonstrated in those runs.
 
 ---
 
@@ -197,11 +197,11 @@ Images with zero future survival probability ($\psi_i = 0$) are evicted first, p
 | | HALO Knapsack | 18.05 ± 0.88 | [17.64, 18.46] | 6.74% | 972.5 MB | 53.95% | 80.91% |
 | | **RA-HALO Knapsack** | **18.19 ± 0.85** | [17.79, 18.59] | **5.92%** | **979.7 MB** | **54.15%** | **80.74%** |
 
-### 8.2 Paired Hypothesis Testing Analysis
-- **Intermittent Downlink**: RA-HALO Knapsack significantly outperforms HALO Knapsack ($+0.4019$, $t=4.693$, $p=0.000158$, Cohen's $d=1.049$). After Holm-Bonferroni correction across tests ($p_{\text{adj}}=0.00158$), significance is firmly preserved.
-- **Adverse Space Weather**: Severe link attenuation magnifies the advantage of marginal opportunity value ($\Delta V_i$). RA-HALO Knapsack achieves $+0.7551$ higher utility ($t=15.524, p=3.00 \times 10^{-12}$, Cohen's $d=3.471$), while event recall jumps from $15.19\%$ to $37.85\%$.
-- **High Workload**: Under $3\times$ burst capture, RA-HALO Knapsack delivers $+0.1370$ utility ($p=9.79 \times 10^{-6}, d=1.333$).
-- **Nominal Equivalence**: In deterministic regimes ($p=1.0$), RA-HALO Knapsack and HALO Knapsack achieved an identical mean difference of $0.0000 \pm 0.0000$ across all 20 evaluated seeds ($p=1.000$), confirming that RA-HALO does not compromise baseline efficiency on nominal contacts. We emphasize that while high-scoring alert items dominated downlink allocations to yield empirical equivalence on these benchmark workloads, this is an empirical finding on the evaluated operational distributions rather than an unconstrained mathematical identity across arbitrary queue configurations.
+> **Note (Post-Fix Re-Baseline & Audit Erratum)**: Table 8.1 and the historical pre-fix values (`+0.4019`, $p=0.000158$) in Section 8 were recorded while MobileNetV3 had collapsed to predicting `'highway'` for all inputs. For post-fix empirical metrics (exploratory post-hoc protocol, including both `covered_area_base_score=0.05` and `0.20` and duplicate-scenario disclosures), see `reports/phase7/rebaseline.md`. Under post-fix `0.05`:
+- **Intermittent Downlink**: Post-fix exploratory mean difference dropped to `+0.1616` (`95% CI [+0.0359, +0.2872]`, unadjusted $p=0.01444$), which fails Holm-Bonferroni correction across the 33-test and 23-test exploratory families (`ra_halo_no_risk_eviction` equals `ra_halo_greedy` in all metrics).
+- **Adverse Space Weather**: Post-fix exploratory mean difference is `+0.3878` at `covered_area=0.05` (`+0.5835` at `0.20`), remaining Holm-significant vs `halo_knapsack`; however, `ra_halo_knapsack vs freshness_only` flips sign between `0.05` (`-1.2001`) and `0.20` (`+0.7042`).
+- **High Workload Burst**: Post-fix `ra_halo_knapsack vs halo_knapsack` collapsed to `+0.0033` ($p=0.45285$).
+- **Non-Independent Deterministic Scenarios**: `nominal`, `storage_pressure_high`, and `storage_pressure_low` produce identical non-independent HALO/RA-HALO outputs (`mean_diff = 0.0000`, `SD = 0.0000`, $d$ and $p$ suppressed).
 
 ---
 
