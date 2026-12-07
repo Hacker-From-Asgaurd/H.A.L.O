@@ -102,13 +102,25 @@ class EuroSATDatasetManager:
         self.ms_root = Path(ms_root) if ms_root is not None else (self.data_root / "ms")
 
     def _resolve_rgb_dir(self) -> Optional[Path]:
-        for candidate in [self.data_root / "2750", self.data_root / "rgb", self.data_root]:
+        for candidate in [
+            self.data_root / "rgb_extract" / "EuroSAT_RGB",
+            self.data_root / "EuroSAT_RGB",
+            self.data_root / "2750",
+            self.data_root / "rgb",
+            self.data_root,
+        ]:
             if candidate.exists() and sum(1 for c in EUROSAT_CLASSES if (candidate / c).is_dir()) >= len(EUROSAT_CLASSES):
                 return candidate
         return None
 
     def _resolve_ms_dir(self) -> Optional[Path]:
-        for candidate in [self.ms_root, self.data_root / "EuroSATallBands", self.data_root / "ds" / "images" / "remote_sensing" / "otherDatasets" / "sentinel_2" / "tif"]:
+        for candidate in [
+            self.ms_root,
+            self.data_root / "ms_extract" / "EuroSAT_MS",
+            self.data_root / "EuroSAT_MS",
+            self.data_root / "EuroSATallBands",
+            self.data_root / "ds" / "images" / "remote_sensing" / "otherDatasets" / "sentinel_2" / "tif",
+        ]:
             if candidate.exists() and sum(1 for c in EUROSAT_CLASSES if (candidate / c).is_dir()) >= len(EUROSAT_CLASSES):
                 has_tif = any(any((candidate / cls_name).glob("*.tif*")) for cls_name in EUROSAT_CLASSES)
                 if has_tif:
@@ -131,15 +143,11 @@ Dataset Name: EuroSAT: A Novel Dataset and Deep Learning Benchmark for Land Use
               and Land Cover Classification (Sentinel-2 satellite imagery)
 Authors: Patrick Helber, Benjamin Bischke, Andreas Dengel, Damian Borth (DFKI)
 Publication: IEEE JSTARS 2019 (DOI: 10.1109/JSTARS.2019.2918242)
-Official Archive: https://madm.dfki.de/files/sentinel/EuroSAT.zip
-Alternative Mirror: https://zenodo.org/records/7711416/files/EuroSAT_RGB.zip
-License: Open Data Commons Open Database License (ODbL) / Creative Commons BY-SA 4.0
+Official Zenodo Record: https://zenodo.org/records/7711810 (DOI: 10.5281/zenodo.7711810)
+RGB Archive: https://zenodo.org/api/records/7711810/files/EuroSAT_RGB.zip/content
+MS Archive (13-band): https://zenodo.org/api/records/7711810/files/EuroSAT_MS.zip/content
+License: MIT License (per Zenodo record 7711810)
 Dimensions: 27,000 images, 64x64 pixels, 10 Land Use / Land Cover (LULC) classes
-
-To download and extract locally:
-  mkdir -p data/eurosat
-  curl -L -o data/eurosat/EuroSAT.zip https://zenodo.org/records/7711416/files/EuroSAT_RGB.zip
-  tar -xf data/eurosat/EuroSAT.zip -C data/eurosat/
 ================================================================================
 """
 
@@ -184,6 +192,109 @@ To download and extract locally:
         if split == "train":
             return Subset(full_ds, indices[:n_train])
         return Subset(full_ds, indices[n_train:])
+
+    def _build_full_dataset(self, modality: str = "rgb") -> Tuple[Dataset, List[Tuple[str, int]]]:
+        """Build full deterministic ImageFolder/MS dataset and ordered (rel_id, label) list."""
+        import torchvision.datasets as datasets
+        import torchvision.transforms as transforms
+
+        mod = modality.lower()
+        if mod in ("ms", "multispectral"):
+            ms_dir = self._resolve_ms_dir()
+            if ms_dir is None:
+                raise FileNotFoundError(
+                    f"Data not available: real EuroSAT-MS (13-band GeoTIFF) not found under '{self.ms_root}' or '{self.data_root}'."
+                )
+            ds = EuroSATMultispectralDataset(ms_dir)
+            id_labels = [(f"{EUROSAT_CLASSES[lbl]}/{p.stem}", lbl) for p, lbl in ds.samples]
+            return ds, id_labels
+        elif mod in ("rgb", "optical"):
+            rgb_dir = self._resolve_rgb_dir()
+            if rgb_dir is None:
+                raise FileNotFoundError(
+                    f"Data not available: real EuroSAT-RGB not found under '{self.data_root}'."
+                )
+            tx = transforms.Compose([
+                transforms.ToTensor(),
+                transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
+            ])
+            ds = datasets.ImageFolder(root=str(rgb_dir), transform=tx)
+            id_labels = [(f"{EUROSAT_CLASSES[lbl]}/{Path(p).stem}", lbl) for p, lbl in ds.samples]
+            return ds, id_labels
+        else:
+            raise ValueError(f"Unsupported EuroSAT modality '{modality}'. Expected 'rgb' or 'multispectral'.")
+
+    def stratified_splits(
+        self,
+        modality: str = "rgb",
+        seed: int = 42,
+        train_ratio: float = 0.70,
+        val_ratio: float = 0.15,
+        test_ratio: float = 0.15,
+        split_file: Optional[Path | str] = None,
+    ) -> Tuple[Subset, Subset, Subset, Dict[str, Any]]:
+        """Create or load a fixed seeded stratified train/val/test split saved on disk.
+
+        Splits are stratified per class using sample stem keys (``Class/SampleStem``),
+        enabling identical splits across RGB and 13-band MS with zero test-set tuning.
+        """
+        if abs((train_ratio + val_ratio + test_ratio) - 1.0) > 1e-6:
+            raise ValueError("train_ratio + val_ratio + test_ratio must sum to 1.0.")
+
+        ds, id_labels = self._build_full_dataset(modality=modality)
+        id_to_idx = {sid: idx for idx, (sid, _) in enumerate(id_labels)}
+
+        split_path = Path(split_file) if split_file is not None else (self.data_root / f"eurosat_stratified_split_seed{seed}.json")
+        if split_path.exists():
+            manifest = json.loads(split_path.read_text(encoding="utf-8"))
+        else:
+            rng = np.random.RandomState(seed)
+            by_cls: Dict[int, List[str]] = {i: [] for i in range(len(EUROSAT_CLASSES))}
+            for sid, lbl in sorted(id_labels, key=lambda x: x[0]):
+                by_cls[lbl].append(sid)
+
+            train_ids: List[str] = []
+            val_ids: List[str] = []
+            test_ids: List[str] = []
+            class_counts: Dict[str, Dict[str, int]] = {}
+
+            for lbl, sids in by_cls.items():
+                arr = list(sids)
+                rng.shuffle(arr)
+                n_c = len(arr)
+                n_tr = int(round(train_ratio * n_c))
+                n_va = int(round(val_ratio * n_c))
+                tr_c = arr[:n_tr]
+                va_c = arr[n_tr:n_tr + n_va]
+                te_c = arr[n_tr + n_va:]
+                train_ids.extend(tr_c)
+                val_ids.extend(va_c)
+                test_ids.extend(te_c)
+                class_counts[EUROSAT_CLASSES[lbl]] = {
+                    "total": n_c,
+                    "train": len(tr_c),
+                    "val": len(va_c),
+                    "test": len(te_c),
+                }
+
+            manifest = {
+                "seed": seed,
+                "ratios": {"train": train_ratio, "val": val_ratio, "test": test_ratio},
+                "total_samples": len(id_labels),
+                "class_counts": class_counts,
+                "train_ids": train_ids,
+                "val_ids": val_ids,
+                "test_ids": test_ids,
+            }
+            split_path.parent.mkdir(parents=True, exist_ok=True)
+            split_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+        tr_idx = [id_to_idx[s] for s in manifest["train_ids"]]
+        va_idx = [id_to_idx[s] for s in manifest["val_ids"]]
+        te_idx = [id_to_idx[s] for s in manifest["test_ids"]]
+        if set(tr_idx) & set(va_idx) or set(tr_idx) & set(te_idx) or set(va_idx) & set(te_idx):
+            raise RuntimeError("Data leakage detected: stratified splits overlap.")
+        return Subset(ds, tr_idx), Subset(ds, va_idx), Subset(ds, te_idx), manifest
 
     def load_dataset_or_mock(self, split: str = "test", seed: int = 42, require_real: bool = False) -> Tuple[Dataset, bool]:
         """Load real EuroSAT RGB dataset if available; raises if require_real=True and unavailable."""

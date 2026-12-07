@@ -1,0 +1,23 @@
+{
+  "zenodo_record": "https://zenodo.org/records/7711810",
+  "doi": "10.5281/zenodo.7711810",
+  "license": "MIT",
+  "archives": [
+    {
+      "filename": "EuroSAT_RGB.zip",
+      "url": "https://zenodo.org/api/records/7711810/files/EuroSAT_RGB.zip/content",
+      "landing_url": "https://zenodo.org/records/7711810",
+      "size_bytes": 94658721,
+      "md5": "f46e308c4d50d4bf32fedad2d3d62f3b",
+      "sha256": "b4f5b234ecb7d7ff9c6cddb046543b4717c53fd6e9815be6c0e80cc614f51b90"
+    },
+    {
+      "filename": "EuroSAT_MS.zip",
+      "url": "https://zenodo.org/api/records/7711810/files/EuroSAT_MS.zip/content",
+      "landing_url": "https://zenodo.org/records/7711810",
+      "size_bytes": 2065402329,
+      "md5": "091174add3c8e680a49244acf185b9f0",
+      "sha256": "eb0cf47380b0ff0dba68726bcb9184f8b261efcbb818d3d2b00b557ab0835b33"
+    }
+  ]
+}
