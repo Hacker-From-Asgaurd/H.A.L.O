@@ -169,59 +169,59 @@ ra_halo:
 
 scenario_registry:
   # Modular multi-scenario scorer registry.
-  # NOTE: half_life_hours (T_half) and resulting lambda = ln(2) / T_half are MISSION REQUIREMENTS,
-  # not intrinsic physical constants. Placeholders ship as null and must be supplied explicitly
-  # by the mission operator / user before running scenarios.
+  # NOTE: half_life_hours values below are legacy-equivalent design assumptions
+  # computed as T_1/2 = ln(2) / lambda from `decay_rates.get_decay_rate(name)` above,
+  # NOT sourced mission requirements.
   prob_threshold: 0.50
   scenarios:
     - name: "fire_or_smoke"
       modality: "optical"
       task: "detection"
       weight_w_k: 1.00
-      half_life_hours: null
+      half_life_hours: 0.69314718  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/1.0)
     - name: "flood"
       modality: "optical"
       task: "segmentation"
       weight_w_k: 0.90
-      half_life_hours: null
+      half_life_hours: 13.86294361  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.05)
     - name: "ship_or_vehicle"
       modality: "optical"
       task: "detection"
       weight_w_k: 0.85
-      half_life_hours: null
+      half_life_hours: 1.38629436  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.5)
     - name: "highway"
       modality: "optical"
       task: "classification"
       weight_w_k: 0.70
-      half_life_hours: null
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02)
     - name: "industrial"
       modality: "optical"
       task: "classification"
       weight_w_k: 0.65
-      half_life_hours: null
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02)
     - name: "residential"
       modality: "optical"
       task: "classification"
       weight_w_k: 0.50
-      half_life_hours: null
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02)
     - name: "forest"
       modality: "multispectral"
       task: "classification"
       weight_w_k: 0.45
-      half_life_hours: null
+      half_life_hours: 138.62943611  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.005)
     - name: "annual_crop"
       modality: "multispectral"
       task: "classification"
       weight_w_k: 0.35
-      half_life_hours: null
+      half_life_hours: 138.62943611  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.005)
     - name: "sea_lake"
       modality: "multispectral"
       task: "classification"
       weight_w_k: 0.35
-      half_life_hours: null
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02 default)
     - name: "cloudy_or_blank"
       modality: "optical"
       task: "classification"
       weight_w_k: 0.05
-      half_life_hours: null
+      half_life_hours: 34.65735903  # legacy-equivalent design assumption, not a sourced requirement (ln(2)/0.02 default)
 

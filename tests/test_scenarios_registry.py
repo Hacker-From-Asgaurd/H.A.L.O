@@ -27,9 +27,10 @@ def _make_explicit_test_registry() -> ScenarioRegistry:
     return ScenarioRegistry(specs, prob_threshold=0.50)
 
 
-def test_default_config_null_half_life_raises_clear_error():
-    """No scenario may validate or run when config.yaml has null half_life_hours."""
-    cfg = load_config()
+def test_registry_loader_raises_when_half_life_is_null():
+    """Registry loader and SimulationRunner must raise ScenarioRegistryConfigError when half_life_hours is null."""
+    cfg = copy.deepcopy(load_config())
+    cfg.scenario_registry.scenarios[0].half_life_hours = None
     with pytest.raises(ScenarioRegistryConfigError) as exc:
         ScenarioRegistry.from_config(cfg)
     assert "Data not available" in str(exc.value)
@@ -37,6 +38,16 @@ def test_default_config_null_half_life_raises_clear_error():
 
     with pytest.raises(ScenarioRegistryConfigError):
         SimulationRunner(cfg)
+
+
+def test_default_config_legacy_equivalent_half_lives_load_cleanly():
+    """Default config legacy-equivalent half-lives load and match legacy decay_rates.get_decay_rate."""
+    cfg = load_config()
+    reg = ScenarioRegistry.from_config(cfg)
+    for item in cfg.scenario_registry.scenarios:
+        spec = reg.get_scenario(item.name)
+        expected_lambda = cfg.decay_rates.get_decay_rate(item.name)
+        assert math.isclose(spec.decay_lambda, expected_lambda, rel_tol=1e-6)
 
 
 def test_scenario_spec_computes_exact_lambda_from_half_life():
