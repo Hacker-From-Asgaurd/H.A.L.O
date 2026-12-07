@@ -151,7 +151,7 @@ class RAHALOScheduler:
 
             # Combined risk-freshness value:
             # 70% urgency difference (risk of loss) + 30% immediate expected ground utility
-            composite_val = (0.70 * delta_v + 0.30 * e_now) * storage_risk_factor
+            composite_val = (0.70 * delta_v + 0.30 * e_now) * storage_risk_factor * item.covered_priority_factor
 
             # Priority density (value per byte)
             density = composite_val / max(1, item.size_bytes)

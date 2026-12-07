@@ -129,6 +129,8 @@ class SimulationRunner:
         method: str,
         seed: int = 42,
         stream: Optional[List[ImageRecord]] = None,
+        scheduler_only_identical_pipeline: bool = False,
+        covered_area_score_only: bool = False,
     ) -> Tuple[EvaluationMetrics, List[DownlinkedItemRecord], List[Tuple[float, int]]]:
         """Execute simulation run for the specified method.
 
@@ -136,6 +138,11 @@ class SimulationRunner:
             method: Name of method.
             seed: Seed for reproducibility.
             stream: Pre-generated stream or None.
+            scheduler_only_identical_pipeline: If True, forces identical upstream
+                quality, dedup, alerts, covered-area, and expiry filters across
+                all evaluated methods so only the Stage 7 scheduler differs.
+            covered_area_score_only: If True, applies the covered-area penalty to
+                scheduling score S_i only, leaving expiry evaluation U_i(t_next) un-clamped.
 
         Returns:
             Tuple of (EvaluationMetrics, downlinked_records, storage_timeseries).
@@ -180,12 +187,20 @@ class SimulationRunner:
         is_ablation_no_quality = (method == "ablation_no_quality")
         is_ablation_no_decay = (method == "ablation_no_decay")
 
-        enable_quality = not (is_fifo or is_random or is_ablation_no_quality)
-        enable_dedup = not (is_fifo or is_random or is_ablation_no_dedup)
-        enable_alerts = not (is_fifo or is_random or is_classifier_only or is_freshness_only or is_ablation_no_alerts)
-        enable_aging = not (is_fifo or is_random or is_classifier_only or is_freshness_only or is_utility_only or is_edf or is_ablation_no_aging)
-        enable_expiry = not (is_fifo or is_random or is_classifier_only or is_utility_only or is_ablation_no_expiry)
-        enable_decay = not (is_utility_only or is_ablation_no_decay)
+        if scheduler_only_identical_pipeline:
+            enable_quality = True
+            enable_dedup = True
+            enable_alerts = True
+            enable_expiry = True
+            enable_decay = True
+            enable_aging = not (is_fifo or is_random or is_classifier_only or is_freshness_only or is_utility_only or is_edf or is_ablation_no_aging)
+        else:
+            enable_quality = not (is_fifo or is_random or is_ablation_no_quality)
+            enable_dedup = not (is_fifo or is_random or is_ablation_no_dedup)
+            enable_alerts = not (is_fifo or is_random or is_classifier_only or is_freshness_only or is_ablation_no_alerts)
+            enable_aging = not (is_fifo or is_random or is_classifier_only or is_freshness_only or is_utility_only or is_edf or is_ablation_no_aging)
+            enable_expiry = not (is_fifo or is_random or is_classifier_only or is_utility_only or is_ablation_no_expiry)
+            enable_decay = not (is_utility_only or is_ablation_no_decay)
 
         # Storage and metric trackers
         downlinked_records: List[DownlinkedItemRecord] = []
@@ -325,7 +340,12 @@ class SimulationRunner:
                     alert_delivery_times[a.event_type] = event_time
 
                 # Apply active alert boosts & covered area rule
-                alert_mgr.apply_to_queue(queue, event_time, enable_alerts=enable_alerts)
+                alert_mgr.apply_to_queue(
+                    queue,
+                    event_time,
+                    enable_alerts=enable_alerts,
+                    score_only_covered_area=covered_area_score_only,
+                )
                 if not is_fifo and not is_random:
                     queue.update_scores(event_time)
                     if not enable_aging:

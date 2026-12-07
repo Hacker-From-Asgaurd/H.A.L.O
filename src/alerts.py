@@ -105,6 +105,7 @@ class AlertManager:
         queue: UtilityQueue,
         current_time_sec: float,
         enable_alerts: bool = True,
+        score_only_covered_area: bool = False,
     ) -> None:
         """Update alert boosts and apply covered-area penalties across queue items.
 
@@ -112,6 +113,9 @@ class AlertManager:
             queue: Onboard UtilityQueue.
             current_time_sec: Current simulation timestamp.
             enable_alerts: Toggle for ablation studies (True by default).
+            score_only_covered_area: When True, apply covered-area penalty to
+                ``covered_priority_factor`` (scheduling ``S_i`` only) while keeping
+                ``base_score`` intact for the expiry check.
         """
         if not enable_alerts:
             for item in queue.items:
@@ -151,10 +155,15 @@ class AlertManager:
                     # Covered area rule: if this is an older image for the alerted tile, mark covered
                     if item.image.timestamp < latest_timestamp_per_tile.get(tile, item.image.timestamp):
                         item.is_covered = True
-                        item.base_score = min(
+                        clamped = min(
                             item.base_score,
                             self.config.utility_model.covered_area_base_score,
                         )
+                        if score_only_covered_area:
+                            item.covered_priority_factor = clamped / max(1e-9, item.base_score)
+                        else:
+                            item.covered_priority_factor = 1.0
+                            item.base_score = clamped
                 else:
                     item.alert_boost = 1.0
             else:

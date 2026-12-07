@@ -25,6 +25,7 @@ class UtilityQueueItem:
     decay_rate: float  # lambda_k (1/hour)
     alert_boost: float = 1.0  # A_i
     is_covered: bool = False  # Marked covered by newer alert in region
+    covered_priority_factor: float = 1.0  # Score-only covered-area multiplier (1.0 when clamping base_score directly)
     is_expired: bool = False
     current_utility: float = 0.0  # U_i(t)
     current_score: float = 0.0  # S_i(t)
@@ -199,7 +200,7 @@ class UtilityQueue:
             )
             item.current_utility = u
             item.current_score = self.model.compute_aging_score(
-                utility_u=u,
+                utility_u=u * item.covered_priority_factor,
                 wait_time_hours=age_hours,
             )
 
