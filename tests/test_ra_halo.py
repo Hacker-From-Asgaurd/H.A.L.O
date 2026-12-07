@@ -264,8 +264,10 @@ def test_ra_halo_strictly_respects_downlink_budget():
 # ==============================================================================
 
 def test_simulation_runner_executes_ra_halo():
-    """Verify SimulationRunner successfully runs ra_halo_greedy policy and returns valid metrics."""
-    config = load_config()
+    """Verify SimulationRunner successfully runs ra_halo_greedy policy with explicit test half-lives."""
+    config = copy.deepcopy(load_config())
+    for item in config.scenario_registry.scenarios:
+        item.half_life_hours = 10.0
     runner = SimulationRunner(config)
 
     metrics, downlinked, storage_history = runner.run(

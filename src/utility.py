@@ -88,11 +88,16 @@ class UtilityModel:
     ) -> bool:
         """Evaluate expiry rule at delivery time.
 
-        By default (``expiry_inclusive=False``), uses strict inequality ``U_i(t_next) < theta``,
-        matching the indicator ``1[U_i(t) >= theta]`` in ``compute_aging_score``. Thus an item
-        sitting exactly at ``U_i == theta`` (e.g., ALT-001 at age 0 with ``0.05 * 3.0 = 0.15``)
-        is NOT expired at age 0, and becomes expired for any ``age > 0`` when ``lambda_k > 0``.
-        When ``expiry_inclusive=True``, uses ``U_i(t_next) <= theta``.
+        By default (``expiry_inclusive=False``), prunes iff ``U_i(t_next) < theta - 1e-12``
+        (strict inequality with IEEE-754 boundary tolerance ``1e-12``), matching the indicator
+        ``1[U_i(t) >= theta - 1e-12]`` in ``compute_aging_score``. Thus an item sitting
+        at ``U_i == theta`` (e.g., ALT-001 at age 0 with ``0.05 * 3.0 = 0.15``) is NOT pruned
+        at age 0, and is pruned for any ``age > 0`` when ``lambda_k > 0``.
+        When ``expiry_inclusive=True``, prunes iff ``U_i(t_next) <= theta + 1e-12``.
+
+        Boundary tests:
+        - ``tests/test_utility.py::test_expiry_threshold_boundary_lt_vs_le``
+        - ``tests/test_alerts.py::test_covered_area_ablation_and_alt001_edge_case``
 
         Args:
             base_score: B_i.
